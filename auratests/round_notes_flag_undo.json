@@ -1,0 +1,26 @@
+[
+ [
+  "// ROUND_NOTES_ON (John, 4/12/2026, after the audit of the real-model runs #74 and #75): ONE switch for the notes that «συνομιλία v1» added to what the model is sent — note 3 (the ROUND TYPE note), note 4\n// (the one brief recognition inside the NEW MATERIAL note) and notes 5 and 6 (the speak-right offer and its follow-up). CLOSED (false, as shipped): none of the four is sent, and the NEW MATERIAL note is the text of\n// e4b2ae6. OPEN (true): the code of root-list 835bdcb, byte for byte. Note 7 (the ?debug=1 trace) sends nothing and has no switch. The prompt, api/aura.js, the safety path, the list Λ1 and the code closing do not read it.\n// It is read in three places only, at the call sites in generateResponse, never inside a function (the tests run those functions alone). auratests/test_round_notes_flag_0412.js; browser: section NF.\nconst ROUND_NOTES_ON = false;\n",
+  ""
+ ],
+ [
+  "// ROUND_NOTES_ON (4/12/2026): the third parameter — true (the default, as before) keeps the one brief recognition sentence below; false leaves it out, and the note is the text of e4b2ae6. The call site passes the switch.\nfunction describeRepeatedElementsCtx(list, offSafetyPath, withRecognition = true) {",
+  "function describeRepeatedElementsCtx(list, offSafetyPath) {"
+ ],
+ [
+  "(NEW MATERIAL).${withRecognition ? \" One brief recognition of what they just said is allowed: one plain sentence in your own words, not a stock phrase, and never the same recognition phrase you already used earlier in this conversation.\" : \"\"} As NEW MATERIAL allows",
+  "(NEW MATERIAL). One brief recognition of what they just said is allowed: one plain sentence in your own words, not a stock phrase, and never the same recognition phrase you already used earlier in this conversation. As NEW MATERIAL allows"
+ ],
+ [
+  "describeRepeatedElementsCtx(repeatedUserElements(msgs), !_safetyPath, ROUND_NOTES_ON)",
+  "describeRepeatedElementsCtx(repeatedUserElements(msgs), !_safetyPath)"
+ ],
+ [
+  "const _sr = ROUND_NOTES_ON ? speakRightDecision(_saNotesHeld, _srAsked, msgs, speakRightRef.current, { riskKind: riskSignalKind.current }) : { kind: \"\", held: false };",
+  "const _sr = speakRightDecision(_saNotesHeld, _srAsked, msgs, speakRightRef.current, { riskKind: riskSignalKind.current });"
+ ],
+ [
+  "const roundTypeCtx = ROUND_NOTES_ON ? describeSpeakRightCtx(_sr, msgs, _srAsked) : '';",
+  "const roundTypeCtx = describeSpeakRightCtx(_sr, msgs, _srAsked);"
+ ]
+]

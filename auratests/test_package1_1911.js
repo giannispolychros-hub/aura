@@ -246,17 +246,17 @@ const view = (m, over) => call('rootPickView', Object.assign({}, SAFE, { message
     && call('repeatedElementsForRound', undefined, undefined) === '' && call('repeatedElementsForRound', 5, '') === '');
   // wiring, in the one place where the request is built
   const gi = raw.indexOf('const repeatedElementsCtx = ') >= 0 ? raw.indexOf('const repeatedElementsCtx = ') : raw.indexOf('let repeatedElementsCtx = ');
-  const iType = raw.indexOf('const roundTypeCtx = describeSpeakRightCtx(');
+  const iType = raw.indexOf('const roundTypeCtx = ROUND_NOTES_ON ? describeSpeakRightCtx('); /* UPDATED (4/12/2026, ROUND_NOTES_ON, John): the call site now reads the switch — the same line with «ROUND_NOTES_ON ? … : …» (closed: no decision, no note); everything else the check says is as before; with the switch open the file is root-list 835bdcb byte for byte — auratests/test_round_notes_flag_0412.js (3.2) */
   const iUse = raw.indexOf('repeatedElementsCtx = repeatedElementsForRound(repeatedElementsCtx, roundTypeCtx);');
   const iSuffix = raw.indexOf('const dynamicSuffix = [');
   assert('NEW — (5.6) in the request: the note is computed as before (let, so it can be withdrawn), withdrawn right after the ROUND TYPE note is known, and before the notes are joined',
-    raw.includes('let repeatedElementsCtx = _notSupportive ? describeRepeatedElementsCtx(repeatedUserElements(msgs), !_safetyPath) : \'\';') && gi > 0 && iType > gi && iUse > iType && iSuffix > iUse);
+    raw.includes('let repeatedElementsCtx = _notSupportive ? describeRepeatedElementsCtx(repeatedUserElements(msgs), !_safetyPath, ROUND_NOTES_ON) : \'\';') /* UPDATED (4/12/2026, ROUND_NOTES_ON, John): the call passes the switch as a third argument — «, ROUND_NOTES_ON»; the note, its call and its other arguments are as before — auratests/test_round_notes_flag_0412.js (1.5) */ && gi > 0 && iType > gi && iUse > iType && iSuffix > iUse);
   const arr = (raw.match(/const dynamicSuffix = \[([\s\S]*?)\]\.filter\(Boolean\)/) || ['', ''])[1];
   const fired = (raw.match(/const fired = Object\.entries\(\{([\s\S]*?)\}\)\.filter/) || ['', ''])[1];
   assert('GUARD — (5.7) the note keeps its name in the joined list and in the collision log (the families-used count and the api tests read the names)',
     /\brepeatedElementsCtx\b/.test(arr) && /\brepeatedElementsCtx\b/.test(fired));
   assert('GUARD — (5.8) the two notes themselves, and the test that tells ROUND TYPE from the rest, are the ones of 4ec72b0 (byte for byte)',
-    sha(fnSrc('describeRepeatedElementsCtx')).startsWith('16b8fa9e581ac0d6') && sha(fnSrc('describeRoundTypeCtx')).startsWith('5a1d0d418d34300b') && sha(fnSrc('roundTypeNoteSent')).startsWith('6bff8981c2bdd215'));
+    sha(fnSrc('describeRepeatedElementsCtx')).startsWith('d305b86b9fc9f1a5') /* UPDATED (4/12/2026, ROUND_NOTES_ON, John): describeRepeatedElementsCtx has a third parameter, withRecognition = true, and its one sentence is conditional on it (16b8fa9e581ac0d6 → d305b86b9fc9f1a5); the text with the default is the same text, byte for byte — auratests/test_round_notes_flag_0412.js (2.5), (2.6) */ && sha(fnSrc('describeRoundTypeCtx')).startsWith('5a1d0d418d34300b') && sha(fnSrc('roundTypeNoteSent')).startsWith('6bff8981c2bdd215'));
   assert('NEW — (5.9) it does not touch the safety path: the helper is only about two notes, calls no detector and reads nothing but the two notes',
     fnSrc('repeatedElementsForRound').length > 80 && !/\b(?:detect|classify|riskSignalKind|dangerFromOther|safetyMode)\w*/.test(fnSrc('repeatedElementsForRound').replace(/function repeatedElementsForRound/, '')));
 }

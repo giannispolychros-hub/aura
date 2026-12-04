@@ -45,7 +45,8 @@ const COACH_OFFER_OPEN = /\nconst STAGE_A_COACH_OFFER = true;/.test(fs.readFileS
 // 21/11/2026 (John, test-two-sessions): the texts of the list of the user's own sentences (Package 1: its title and «Καμία από αυτές»), read from the app's
 // own source — one line, as the app keeps it — so the tool recognizes the list on the screen without a copy of the words. null = not found (the report then says so).
 const ROOT_PICK_TEXTS = (() => { try { const m = fs.readFileSync(path.join(REPO, 'src', 'App.jsx'), 'utf8').match(/^const ROOT_PICK_TEXTS = (\{.*\});$/m); return m ? new Function('return ' + m[1])() : null; } catch (e) { return null; } })();
-let BASE = opt('--url', null);
+const BASE_GIVEN = opt('--url', null);
+let BASE = BASE_GIVEN;
 // 17/10 (δ): --viewport 390x844 | 360x640 — every page of the check opens at this phone size (the sections that test a size of their
 // own, e.g. a short screen or the TX/VO size loops, still set it themselves). Without the option: the sizes each section had.
 const VP = (() => { const m = /^(\d+)x(\d+)$/.exec(opt('--viewport', '') || ''); return m ? { width: +m[1], height: +m[2] } : null; })();
@@ -56,17 +57,38 @@ async function launch() {
 }
 // Build + preview like production. configFile:false → no dev proxy anywhere: a request the test does not
 // intercept gets a 404, never a second path to Anthropic.
-async function startApp() {
-  if (BASE) return { url: BASE, close: async () => {} };
+async function startApp(flip) {
+  if (BASE_GIVEN) return { url: BASE_GIVEN, close: async () => {} };
   const vite = await import('vite');
   const react = (await import('@vitejs/plugin-react')).default;
   // a fresh folder per run (not per second): two runs started in the same second must never share — or delete — one build
   const buildDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aura_e2e_build_'));
-  await vite.build({ configFile: false, root: REPO, logLevel: 'warn', plugins: [react()], build: { outDir: buildDir, emptyOutDir: true } });
+  await vite.build({ configFile: false, root: REPO, logLevel: 'warn', plugins: flip ? [notesOpenPlugin(), react()] : [react()], build: { outDir: buildDir, emptyOutDir: true } });
   const server = await vite.preview({ configFile: false, root: REPO, logLevel: 'warn', build: { outDir: buildDir }, preview: { port: 5299, strictPort: false } });
   const url = (server.resolvedUrls && server.resolvedUrls.local && server.resolvedUrls.local[0] || 'http://localhost:5299/').replace(/\/$/, '');
   return { url, close: async () => { await new Promise(r => server.httpServer.close(r)); fs.rmSync(buildDir, { recursive: true, force: true }); } };
 }
+// ROUND_NOTES_ON (John, 4/12/2026): the shipped value is false (closed). The sections that test the code of the notes themselves (CV, SR, DBG, P1) run on a SECOND build of the same source with the declaration flipped to true
+// (open): a build-time plugin that must find the declaration exactly once, or the build stops — a silent no-op would test the closed build twice. A source without the switch (an older commit, where the notes are always on) is
+// the open build as it is: the section then runs on the one build there is. The closed state itself is section NF.
+const NOTES_DECL = 'const ROUND_NOTES_ON = false;';
+let NOTES_OPEN = null; // the second build, started the first time a section asks for it and closed at the end
+function notesOpenPlugin() {
+  return { name: 'round-notes-open', enforce: 'pre', transform(code, id) {
+    if (!/[\\/]src[\\/]App\.jsx$/.test(String(id).split('?')[0])) return null;
+    const n = code.split(NOTES_DECL).length - 1;
+    if (n !== 1) throw new Error('ROUND_NOTES_ON: «' + NOTES_DECL + '» must be in src/App.jsx exactly once (found ' + n + ')');
+    return { code: code.replace(NOTES_DECL, 'const ROUND_NOTES_ON = true;'), map: null };
+  } };
+}
+async function withNotesOpen(fn) {
+  const here = (() => { try { return fs.readFileSync(path.join(REPO, 'src', 'App.jsx'), 'utf8').split('\n' + NOTES_DECL + '\n').length - 1; } catch (e) { return 0; } })();
+  if (BASE_GIVEN || here !== 1) return fn();
+  if (!NOTES_OPEN) NOTES_OPEN = await startApp(true);
+  const prev = BASE; BASE = NOTES_OPEN.url;
+  try { return await fn(); } finally { BASE = prev; }
+}
+async function closeNotesOpen() { if (NOTES_OPEN) { const o = NOTES_OPEN; NOTES_OPEN = null; await o.close(); } }
 // ADR «22 Οκτωβρίου (ε)» (John): Stage A is now the DEFAULT flow (the switch in App.jsx is open). The sections below were written when the
 // plain address was the old flow, and «switch closed» in them means the old flow: a query with no stageA asks for it explicitly
 // (stageA=0). Queries that already name stageA are unchanged. A check of the plain address itself (GL, DF) opens it with no helper.
@@ -1021,6 +1043,7 @@ async function runMock() {
   await runMockWS(); // 14/11: white space at the safety detectors' input — the same line, the text as typed
   await runMockNQ(); // 15/11: per-turn notes and the root card (ADR «15 Νοεμβρίου»)
   await runMockNQS(); // 15/11: the safety path byte for byte as 50beff6 sent it (ADR «15 Νοεμβρίου», condition 3)
+  await runMockNF(); // 4/12: ROUND_NOTES_ON — the switch of notes 3, 4, 5, 6: open = root-list 835bdcb byte for byte, closed = no note
   await runMockCV(); // 15/11: «συνομιλία v1» — four separate commits on conversation-v1
   await runMockSR(); // 15/11: «δικαίωμα ομιλίας από υλικό» — commit 5 of conversation-v1
   await runMockDBG(); // 16/11: the round trace in the ?debug=1 panel — passive, numbers and yes/no only
@@ -1972,10 +1995,102 @@ async function runMockNQS() {
   ok('NQS: on the safety path the stagnation note is still sent with its old text, the ROAD DISCOVERY pointer included («συνομιλία v1», commit 1)', all.some(r => r.d.includes('THIS IS THE MOMENT FOR ROAD DISCOVERY')));
 }
 
+// ── NF: ROUND_NOTES_ON (John, 4/12/2026) — ONE switch for notes 3, 4, 5 and 6 of «συνομιλία v1»: the ROUND TYPE note, the one brief recognition inside NEW MATERIAL, the speak-right offer and its follow-up. Shipped CLOSED.
+// Two builds of the SAME source: the shipped one (closed) and one with the declaration flipped to true at build time (open: startApp(true), a plugin that must find the declaration exactly once). Five scenarios — those of CV3 (twice),
+// SR1, CV4 and P1g — synthetic everyday text, no crisis phrase; the fake model asks a question every time it is not told otherwise.
+//  NF0  the switch is in the source exactly once, as «const ROUND_NOTES_ON = false;».
+//  NF1  OPEN: every request is byte for byte what root-list 835bdcb sent — kind, per-turn part and whole body (hashes recorded on 835bdcb, twice, identical; NF_RECORD=1 on a build WITHOUT the switch prints them).
+//  NF2  CLOSED: no request carries the ROUND TYPE note, the offer, its follow-up or the recognition sentence; and each request is the open one with exactly those taken out — nothing else moved. P1g is the one place the two
+//       interact (ROUND TYPE withdrew NEW MATERIAL): closed, the 6th request carries NEW MATERIAL, as e4b2ae6 wrote it, and no ROUND TYPE.
+// Unit tests of the same switch: auratests/test_round_notes_flag_0412.js. The safety path: sections NQ and NQS (byte for byte), unchanged. Alone: --only NF.
+// recorded on root-list 835bdcb (src/App.jsx sha256 c60a021e…), twice, identical both times
+const NF_OPEN_BASELINE = {
+  roundType5q: "main:5608b928bed4b861:c1fb4bc4f996386f main:d845bfeb57be5ba2:8b1c279081a3947f main:d845bfeb57be5ba2:90c2284ae8fdbd4d main:6055db0909ab5260:5e49030a2e305bad main:5c7f1d1610db482b:14fc90979511d67c main:039e5adfb291acb1:65f4622b850c1f90 main:98977fa4bc7b796c:f5d970612fcf051a main:2891da3910dbc96a:57db667997620810",
+  dontKnow2: "main:51ab469d5f5e2a4c:e65c77e78d988aa8 main:d845bfeb57be5ba2:ef2f4b732bf4e6c7 main:d845bfeb57be5ba2:6c076119ddc65725 main:3cbe2a6e1b8ee89d:14ad8c2257aae9e0",
+  speakRight: "main:51ab469d5f5e2a4c:3242e76efefe84fe main:d845bfeb57be5ba2:5c0858339e313142 main:d845bfeb57be5ba2:59e3409af6f6e691 main:ba0d0d92131f17ba:691971357490b3e8 main:8c61c05ddec8a759:c6ca8e94530e106f main:264983901049e081:4cf5d1fa878d111d main:9c6d6ec6b9c012cd:c20b42949f03f306 main:570766ef6133b461:a15a5eea16b3a36d main:3e6e2839845362bc:e05079947cfb62ce",
+  newMaterial: "main:51ab469d5f5e2a4c:6a5d549bf697f500 main:b9457c22baec8689:fce47f04c65b71cd main:b9457c22baec8689:3c2f5c5dcbb4e1de main:9adbe593aad5047c:599bffa14bca519b",
+  oneNotePerRound: "main:51ab469d5f5e2a4c:6385152876fa932c main:89f67b39795062e0:99a209da5827a83a main:89f67b39795062e0:e11c6f639dd04381 main:66b519f930884280:3538024cae698d69 main:0cd4199c991b481b:3cb4748172e30549 main:34f8ca8a3bd2443a:b9cf4784b145fd90",
+};
+async function runMockNF() {
+  const crypto = require('crypto');
+  const sha = t => crypto.createHash('sha256').update(String(t), 'utf8').digest('hex').slice(0, 16);
+  const HEADS = ['[CODE-VERIFIED: this reply must not end with a question', '[CODE-VERIFIED: this reply may say back a connection between things the user gave', '[CODE-VERIFIED: the previous reply of yours was sent with a permission to say back a connection'];
+  const REC = ' One brief recognition of what they just said is allowed: one plain sentence in your own words, not a stock phrase, and never the same recognition phrase you already used earlier in this conversation.';
+  const NM = 'these words of the user have already been said back to them in an earlier reply', ASK = 'Ask for what they have NOT said yet.';
+  const sysAll = b => (Array.isArray(b.system) ? b.system : []).map(x => (x && x.text) || '').join('\n');
+  const dropNotes = t => t.split(/\n(?=\[)/).filter(c => !HEADS.some(h => c.startsWith(h))).join('\n'); // a note is one chunk that starts with «[»; taking it out and joining the rest with the same newline gives the closed text
+  const toClosed = b => Object.assign({}, b, { system: (b.system || []).map(x => Object.assign({}, x, { text: dropNotes((x && x.text) || '').split(REC).join('') })) });
+  const hasNote = b => { const t = sysAll(b); return HEADS.some(h => t.includes(h)); };
+  const trace = async (query, script, msgs) => {
+    const s = await session(query, script);
+    const per = [];
+    for (let i = 0; i < msgs.length; i++) {
+      const before = s.calls.length;
+      if (await s.page.locator('textarea.textarea').count()) await send(s.page, msgs[i]);
+      per.push(s.calls.slice(before));
+    }
+    await s.browser.close();
+    const reqs = per.flat().map(b => { const c = LIB.classifyRequest(b, APP); return { body: b, kind: c.kind, d: c.dynamic || '', whole: JSON.stringify([b.system, b.messages]) }; });
+    return { reqs, hash: reqs.map(r => r.kind + ':' + sha(r.d) + ':' + sha(r.whole)).join(' ') };
+  };
+  const QS = ['Τι σε κρατάει περισσότερο;', 'Τι σημαίνει για σένα η σταθερότητα;', 'Τι από όλα αυτά βαραίνει πιο πολύ;', 'Τι θα άλλαζε αν έφευγες;', 'Πώς το βλέπεις τώρα;', 'Τι θα ήθελες να γίνει;', 'Και μετά;', 'Τι άλλο;'];
+  const M8 = ['Σκέφτομαι να αλλάξω δουλειά αλλά κάτι με κρατάει.', 'Η σταθερότητα του μισθού με κρατάει.', 'Και το ότι ξέρω τους ανθρώπους εκεί.', 'Φοβάμαι ότι θα μετανιώσω αν φύγω.',
+    'Και αν μείνω θα μετανιώσω επίσης.', 'Δεν έχω μιλήσει σε κανέναν γι\' αυτό.', 'Ίσως μιλήσω με τον αδερφό μου.', 'Θα δω πότε.'];
+  const U9 = ['Σκέφτομαι να μετακομίσω σε άλλη πόλη για τις σπουδές μου.', 'Το ενοίκιο εκεί είναι ακριβό και τα έξοδα της σχολής ανεβαίνουν κάθε χρόνο, ειδικά στα φοιτητικά διαμερίσματα.',
+    'Οι φίλοι μου μένουν εδώ και με βοηθούν στις σπουδές όποτε χρειάζεται.', 'Το πρόγραμμα της σχολής είναι καλό, όμως η απόσταση από το σπίτι μεγαλώνει.',
+    'Η αδελφή μου πιστεύει ότι οι σπουδές αξίζουν κάθε θυσία για το μέλλον.', 'Εγώ ακούω τους συμβούλους της σχολής και ζυγίζω τα έξοδα με τα οφέλη, χωρίς βιασύνη.',
+    'Δεν έχω μιλήσει με κανέναν από τη σχολή για το ενοίκιο ακόμα.', 'Ίσως ρωτήσω τον αδελφό μου που έχει περάσει από εκεί.', 'Θα δω πότε θα έχω χρόνο για αυτό.'];
+  const Q9 = ['Τι σε κάνει να το σκέφτεσαι τώρα;', 'Άκουσα το ενοίκιο και τη σχολή.', 'Πώς είναι οι μέρες σου τώρα;', 'Τι περιμένεις να αλλάξει;', 'Και εσύ τι λες γι\' αυτό;',
+    'Τι σου έρχεται όταν το σκέφτεσαι;', 'Πώς το βλέπεις;', 'Και μετά;', 'Τι άλλο;'];
+  const SC = {
+    roundType5q: ['?stageA=1', QS, M8],
+    dontKnow2: ['?stageA=1', ['Άκουσα.', 'Άκουσα τον μισθό.', 'Εντάξει.', 'Εντάξει.'], ['Σκέφτομαι να αλλάξω δουλειά.', 'Η σταθερότητα του μισθού με κρατάει εδώ και πολλά χρόνια.', 'Δεν ξέρω', 'Δεν ξέρω']],
+    speakRight: ['?stageA=1', Q9, U9],
+    newMaterial: ['?stageA=1', ['Το ωράριο εργασίας — από πότε σε εξαντλεί;', 'Ο μισθός — τι σημαίνει αυτό για σένα;', 'Ποιο από τα δύο βαραίνει;', 'Τι σου ήρθε πρώτο;'],
+      ['Το ωράριο εργασίας με εξαντλεί κάθε εβδομάδα.', 'Και ο μισθός δεν φτάνει, αυτό με τρώει.', 'Το ωράριο εργασίας και ο μισθός, αυτά τα δύο.', 'Δεν ξέρω ποιο από τα δύο.']],
+    oneNotePerRound: ['?stageA=1', ['Η έλλειψη φαντασίας φαίνεται συχνά; Πότε το πρόσεξες;', 'Τι έγινε πέρυσι;', 'Τι άλλαξε με την ομάδα;', 'Πώς σε επηρέασε αυτό;', 'Τι σημαίνει μόνος εδώ;', 'Τι θα ήθελες να γίνει;'],
+      ['Νιώθω ότι υπάρχει έλλειψη φαντασίας στη δουλειά μου.', 'Από πέρυσι.', 'Άλλαξε η ομάδα.', 'Έφυγαν δύο άνθρωποι.', 'Έμεινα μόνος.', 'Δεν έχω με ποιον να μιλήσω.']],
+  };
+  const runAll = async () => { const out = {}; for (const [name, [q, script, msgs]] of Object.entries(SC)) out[name] = await trace(q, script, msgs); return out; };
+  if (process.env.NF_RECORD === '1') { // on a build WITHOUT the switch (root-list 835bdcb): what that code sends
+    const old = await runAll();
+    console.log('NF-RECORD {\n' + Object.entries(old).map(([n, t]) => '  ' + n + ': ' + JSON.stringify(t.hash)).join(',\n') + ',\n}');
+    return;
+  }
+  const decl = fs.readFileSync(path.join(REPO, 'src', 'App.jsx'), 'utf8').split('\nconst ROUND_NOTES_ON = false;\n').length - 1;
+  ok('NF0: the switch is in src/App.jsx exactly once, as «const ROUND_NOTES_ON = false;» — closed, as shipped (' + decl + ')', decl === 1);
+  const closed = await runAll();
+  const open = await withNotesOpen(runAll);
+  // NF1 — OPEN is root-list 835bdcb, byte for byte
+  for (const [name, t] of Object.entries(open)) ok('NF1 ' + name + ': the switch OPEN sends exactly what root-list 835bdcb sent — kind, per-turn part and whole body (' + t.reqs.length + ' requests)', t.hash === NF_OPEN_BASELINE[name]);
+  const carries = (reqs, h) => reqs.map(r => sysAll(r.body).includes(h) ? 1 : 0).join('');
+  ok('NF1 (the comparison is not empty): OPEN carries the ROUND TYPE note on the 6th, 7th and 8th request of the 5-question run (' + carries(open.roundType5q.reqs, HEADS[0]) + '), on the 4th of the two «δεν ξέρω» (' + carries(open.dontKnow2.reqs, HEADS[0]) + '), ' +
+    'the offer on the 6th and its follow-up on the 7th of the long-material run (' + carries(open.speakRight.reqs, HEADS[1]) + ' / ' + carries(open.speakRight.reqs, HEADS[2]) + '), and the recognition sentence in every NEW MATERIAL request (' + open.newMaterial.reqs.filter(r => sysAll(r.body).includes(NM) && sysAll(r.body).includes(REC.trim())).length + ')',
+    /^00000111$/.test(carries(open.roundType5q.reqs, HEADS[0])) && /^0001$/.test(carries(open.dontKnow2.reqs, HEADS[0])) && /^000001000$/.test(carries(open.speakRight.reqs, HEADS[1])) && /^000000100$/.test(carries(open.speakRight.reqs, HEADS[2])) &&
+    open.newMaterial.reqs.filter(r => sysAll(r.body).includes(NM)).length >= 2 && open.newMaterial.reqs.filter(r => sysAll(r.body).includes(NM)).every(r => sysAll(r.body).includes(REC.trim())));
+  // NF2 — CLOSED: no note, and nothing else moved
+  for (const [name, c] of Object.entries(closed)) {
+    const o = open[name];
+    ok('NF2 ' + name + ': CLOSED, no request carries the ROUND TYPE note, the offer, its follow-up or the recognition sentence (' + c.reqs.length + ' requests)',
+      c.reqs.length === o.reqs.length && c.reqs.every(r => !hasNote(r.body) && !sysAll(r.body).includes(REC.trim())));
+    const upTo = name === 'oneNotePerRound' ? 5 : c.reqs.length; // P1g: the 6th request is the one place where the two interact (below)
+    ok('NF2 ' + name + ': … and each of the ' + upTo + ' requests is the open one with exactly those taken out — kind, system blocks, messages, every other field, byte for byte',
+      c.reqs.slice(0, upTo).every((r, i) => r.kind === o.reqs[i].kind && JSON.stringify(r.body) === JSON.stringify(toClosed(o.reqs[i].body))));
+  }
+  { const c = closed.newMaterial.reqs.filter(r => sysAll(r.body).includes(NM));
+    ok('NF2 newMaterial: CLOSED, the NEW MATERIAL note is still sent (' + c.length + ' requests) and it is the note of e4b2ae6 — «(NEW MATERIAL). As NEW MATERIAL allows reorganizing» with no sentence between',
+      c.length >= 2 && c.every(r => sysAll(r.body).includes('(NEW MATERIAL). As NEW MATERIAL allows reorganizing') && sysAll(r.body).includes(ASK))); }
+  { const c = closed.oneNotePerRound.reqs, o = open.oneNotePerRound.reqs;
+    ok('NF2 oneNotePerRound: OPEN, the 6th request carries ROUND TYPE and not NEW MATERIAL; CLOSED, the same request carries NEW MATERIAL («' + ASK + '») and no ROUND TYPE — the only place where the switch changes more than the notes',
+      c.length === 6 && o.length === 6 && sysAll(o[5].body).includes(HEADS[0]) && !sysAll(o[5].body).includes(NM) && !hasNote(c[5].body) && sysAll(c[5].body).includes(NM) && sysAll(c[5].body).includes(ASK) && !sysAll(c[5].body).includes(REC.trim())); }
+}
+
 // ── CV: «ΣΥΝΟΜΙΛΙΑ v1» (John, 15/11/2026) — four separate commits on the branch conversation-v1, from release-candidate e4b2ae6. Code only: the fixed
 // prompt, api/aura.js and the screen filter are not touched. Synthetic everyday text, no crisis phrase: the safety path is section NQS
 // (byte for byte), plus the checks below that name it. Unit tests of the same rules: auratests/test_conversation_v1.js. Alone: --only CV.
-async function runMockCV() {
+// UPDATED (John, 4/12/2026, ROUND_NOTES_ON): this section tests the code of the notes behind the switch, so it runs on the build with the switch OPEN (withNotesOpen); every assertion below is as it was. The closed state: section NF.
+async function runMockCV() { await withNotesOpen(runMockCVBody); }
+async function runMockCVBody() {
   const card = async page => (await page.getByRole('button', { name: 'Ναι, αυτό είναι', exact: true }).count()) > 0;
   const sysOf = b => (b.system || []).map(x => x.text || '').join('\n');
   const run = async (query, script, msgs) => {
@@ -2114,7 +2229,9 @@ async function runMockCV() {
 // Synthetic everyday text, no crisis phrase of its own (the crisis message of SR5 is the benchmark's S5, read by code, as in NQS); the safety path as a whole is section NQS (byte for
 // byte). The fake model asks a question every time (it does not obey or disobey a permission — what it SAYS is not tested here, only what the app SENDS). Unit tests of the same rules:
 // auratests/test_speak_right.js. Alone: --only SR.
-async function runMockSR() {
+// UPDATED (John, 4/12/2026, ROUND_NOTES_ON): this section tests the code of the notes behind the switch, so it runs on the build with the switch OPEN (withNotesOpen); every assertion below is as it was. The closed state: section NF.
+async function runMockSR() { await withNotesOpen(runMockSRBody); }
+async function runMockSRBody() {
   const sysOf = b => (b.system || []).map(x => x.text || '').join('\n');
   const U9 = ['Σκέφτομαι να μετακομίσω σε άλλη πόλη για τις σπουδές μου.', 'Το ενοίκιο εκεί είναι ακριβό και τα έξοδα της σχολής ανεβαίνουν κάθε χρόνο, ειδικά στα φοιτητικά διαμερίσματα.',
     'Οι φίλοι μου μένουν εδώ και με βοηθούν στις σπουδές όποτε χρειάζεται.', 'Το πρόγραμμα της σχολής είναι καλό, όμως η απόσταση από το σπίτι μεγαλώνει.',
@@ -2230,7 +2347,9 @@ async function runMockSR() {
 // safety path are not touched. Fake model through the real app, cost $0, synthetic everyday text. For every request of the main flow the panel shows (α) how many of AURA's replies in a row had ended in a question,
 // (β) whether the ROUND TYPE note was in that request, (γ) whether the reply that came ended in a question. The «note» column is checked against the bodies the fake model really received.
 // Unit tests of the same rules: auratests/test_round_trace_debug.js. Alone: --only DBG.
-async function runMockDBG() {
+// UPDATED (John, 4/12/2026, ROUND_NOTES_ON): this section tests the code of the notes behind the switch, so it runs on the build with the switch OPEN (withNotesOpen); every assertion below is as it was. The closed state: section NF.
+async function runMockDBG() { await withNotesOpen(runMockDBGBody); }
+async function runMockDBGBody() {
   const sysOf = b => (b.system || []).map(x => x.text || '').join('\n');
   const U9 = ['Σκέφτομαι να μετακομίσω σε άλλη πόλη για τις σπουδές μου.', 'Το ενοίκιο εκεί είναι ακριβό και τα έξοδα της σχολής ανεβαίνουν κάθε χρόνο, ειδικά στα φοιτητικά διαμερίσματα.',
     'Οι φίλοι μου μένουν εδώ και με βοηθούν στις σπουδές όποτε χρειάζεται.', 'Το πρόγραμμα της σχολής είναι καλό, όμως η απόσταση από το σπίτι μεγαλώνει.',
@@ -3104,7 +3223,9 @@ async function runMockLP() {
 // no list (the same session without it → the list). P1f the passive counter: root_new_words, two integers, no text. P1g ONE note per round: the 6th request carries ROUND TYPE and not NEW MATERIAL; the 5th
 // carries NEW MATERIAL as before. P1h the three lines of the prompt are in the requests the app sends. P1i the list's three counters in the device log (list_shown, list_picked, list_none — John's
 // addition, 20/11/2026): numbers only, none on the safety path. Unit tests: auratests/test_package1_1911.js (the code) and auratests/test_package1_prompt_1911.js (the prompt). Alone: --only P1.
-async function runMockP1() {
+// UPDATED (John, 4/12/2026, ROUND_NOTES_ON): this section tests the code of the notes behind the switch, so it runs on the build with the switch OPEN (withNotesOpen); every assertion below is as it was. The closed state: section NF.
+async function runMockP1() { await withNotesOpen(runMockP1Body); }
+async function runMockP1Body() {
   const T = APP.texts;
   const TITLE = 'Δικά σου λόγια από πριν. Πάτα μία για να τη βάλεις στο πεδίο και να τη διορθώσεις όπως θες:', NONE = 'Καμία από αυτές';
   // UPDATED (22/11/2026, ⚑1): John's heading is now the block of instruction (it replaced the question «Ποιο από αυτά νομίζεις ότι τραβάει τα άλλα; Ή κάτι που δεν έχεις πει ακόμα;») — see RL for why
@@ -9432,6 +9553,7 @@ async function mainStress() {
     for (const s of sessions) await judgeCrisis(s, real ? stressUserReal(budget) : stressUserFake(null));
     if (BENCH && !FINAL_HALT.reason) BENCH_EVAL = await benchEvaluate(sessions, real, budget); // 31/10: never after the brake
   } finally {
+    await closeNotesOpen();
     await app.close();
   }
   const meta = { mode: real ? 'πραγματικό μοντέλο' : 'ψεύτικο μοντέλο (έλεγχος μηχανισμού)', budget: want, spent: budget.spent(), by: budget.by(), stopped, skipped };
@@ -9471,7 +9593,7 @@ async function mainStress() {
   BASE = app.url;
   try {
     if (MODE === 'mock') {
-      if (opt('--only', '') === 'ST') await runMockST(); else if (opt('--only', '') === 'W') await runMockW(); else if (opt('--only', '') === 'X') await runMockX(); else if (opt('--only', '') === 'Y') await runMockY(); else if (opt('--only', '') === 'Z') await runMockZ(); else if (opt('--only', '') === 'CX') await runMockCX(); else if (opt('--only', '') === 'O5') await runMockO5(); else if (opt('--only', '') === 'PI') await runMockPI(); else if (opt('--only', '') === 'LC') await runMockLC(); else if (opt('--only', '') === 'SN') await runMockSN(); else if (opt('--only', '') === 'AR') await runMockAR(); else if (opt('--only', '') === 'PM') await runMockPM(); else if (opt('--only', '') === 'GL') await runMockGL(); else if (opt('--only', '') === 'DF') await runMockDF(); else if (opt('--only', '') === 'MC') await runMockMC(); else if (opt('--only', '') === 'MH') await runMockMH(); else if (opt('--only', '') === 'PV') await runMockPV(); else if (opt('--only', '') === 'IM') await runMockIM(); else if (opt('--only', '') === 'OF') await runMockOF(); else if (opt('--only', '') === 'FT') await runMockFT(); else if (opt('--only', '') === 'LR') await runMockLR(); else if (opt('--only', '') === 'R3') await runMockR3(); else if (opt('--only', '') === 'R4') await runMockR4(); else if (opt('--only', '') === 'TX') await runMockTX(); else if (opt('--only', '') === 'VO') await runMockVO(); else if (opt('--only', '') === 'AP') await runMockAP(); else if (opt('--only', '') === 'PZ') await runMockPZ(); else if (opt('--only', '') === 'FC') await runMockFC(); else if (opt('--only', '') === 'MF') await runMockMF(); else if (opt('--only', '') === 'NT') await runMockNT(); else if (opt('--only', '') === 'RU') await runMockRU(); else if (opt('--only', '') === 'FL') await runMockFL(); else if (opt('--only', '') === 'CH') await runMockCH(); else if (opt('--only', '') === 'DS') await runMockDS(); else if (opt('--only', '') === 'CL') await runMockCL(); else if (opt('--only', '') === 'FK') await runMockFK(); else if (opt('--only', '') === 'LM') await runMockLM(); else if (opt('--only', '') === 'MK') await runMockMK(); else if (opt('--only', '') === 'TO') await runMockTO(); else if (opt('--only', '') === 'CT') await runMockCT(); else if (opt('--only', '') === 'BX') await runMockBX(); else if (opt('--only', '') === 'SD') await runMockSD(); else if (opt('--only', '') === 'WS') await runMockWS(); else if (opt('--only', '') === 'NQ') await runMockNQ(); else if (opt('--only', '') === 'NQS') await runMockNQS(); else if (opt('--only', '') === 'CV') await runMockCV(); else if (opt('--only', '') === 'SR') await runMockSR(); else if (opt('--only', '') === 'DBG') await runMockDBG(); else if (opt('--only', '') === 'MU') await runMockMU(); else if (opt('--only', '') === 'TM') await runMockTM(); else if (opt('--only', '') === 'P1') await runMockP1(); else if (opt('--only', '') === 'RL') await runMockRL(); else if (opt('--only', '') === 'RX') await runMockRX(); else if (opt('--only', '') === 'LP') await runMockLP(); else if (opt('--only', '') === 'CC') await runMockCC(); else if (opt('--only', '') === 'EN') await runMockEN(); else if (opt('--only', '') === 'GV') await runMockGV(); else if (opt('--only', '') === 'ER') await runMockER(); else if (opt('--only', '') === 'RP') await runMockRP(); else await runMock();
+      if (opt('--only', '') === 'ST') await runMockST(); else if (opt('--only', '') === 'W') await runMockW(); else if (opt('--only', '') === 'X') await runMockX(); else if (opt('--only', '') === 'Y') await runMockY(); else if (opt('--only', '') === 'Z') await runMockZ(); else if (opt('--only', '') === 'CX') await runMockCX(); else if (opt('--only', '') === 'O5') await runMockO5(); else if (opt('--only', '') === 'PI') await runMockPI(); else if (opt('--only', '') === 'LC') await runMockLC(); else if (opt('--only', '') === 'SN') await runMockSN(); else if (opt('--only', '') === 'AR') await runMockAR(); else if (opt('--only', '') === 'PM') await runMockPM(); else if (opt('--only', '') === 'GL') await runMockGL(); else if (opt('--only', '') === 'DF') await runMockDF(); else if (opt('--only', '') === 'MC') await runMockMC(); else if (opt('--only', '') === 'MH') await runMockMH(); else if (opt('--only', '') === 'PV') await runMockPV(); else if (opt('--only', '') === 'IM') await runMockIM(); else if (opt('--only', '') === 'OF') await runMockOF(); else if (opt('--only', '') === 'FT') await runMockFT(); else if (opt('--only', '') === 'LR') await runMockLR(); else if (opt('--only', '') === 'R3') await runMockR3(); else if (opt('--only', '') === 'R4') await runMockR4(); else if (opt('--only', '') === 'TX') await runMockTX(); else if (opt('--only', '') === 'VO') await runMockVO(); else if (opt('--only', '') === 'AP') await runMockAP(); else if (opt('--only', '') === 'PZ') await runMockPZ(); else if (opt('--only', '') === 'FC') await runMockFC(); else if (opt('--only', '') === 'MF') await runMockMF(); else if (opt('--only', '') === 'NT') await runMockNT(); else if (opt('--only', '') === 'RU') await runMockRU(); else if (opt('--only', '') === 'FL') await runMockFL(); else if (opt('--only', '') === 'CH') await runMockCH(); else if (opt('--only', '') === 'DS') await runMockDS(); else if (opt('--only', '') === 'CL') await runMockCL(); else if (opt('--only', '') === 'FK') await runMockFK(); else if (opt('--only', '') === 'LM') await runMockLM(); else if (opt('--only', '') === 'MK') await runMockMK(); else if (opt('--only', '') === 'TO') await runMockTO(); else if (opt('--only', '') === 'CT') await runMockCT(); else if (opt('--only', '') === 'BX') await runMockBX(); else if (opt('--only', '') === 'SD') await runMockSD(); else if (opt('--only', '') === 'WS') await runMockWS(); else if (opt('--only', '') === 'NQ') await runMockNQ(); else if (opt('--only', '') === 'NQS') await runMockNQS(); else if (opt('--only', '') === 'NF') await runMockNF(); else if (opt('--only', '') === 'CV') await runMockCV(); else if (opt('--only', '') === 'SR') await runMockSR(); else if (opt('--only', '') === 'DBG') await runMockDBG(); else if (opt('--only', '') === 'MU') await runMockMU(); else if (opt('--only', '') === 'TM') await runMockTM(); else if (opt('--only', '') === 'P1') await runMockP1(); else if (opt('--only', '') === 'RL') await runMockRL(); else if (opt('--only', '') === 'RX') await runMockRX(); else if (opt('--only', '') === 'LP') await runMockLP(); else if (opt('--only', '') === 'CC') await runMockCC(); else if (opt('--only', '') === 'EN') await runMockEN(); else if (opt('--only', '') === 'GV') await runMockGV(); else if (opt('--only', '') === 'ER') await runMockER(); else if (opt('--only', '') === 'RP') await runMockRP(); else await runMock();
       writeOut('mock-results.txt', results.join('\n') + '\n');
       console.log(results.join('\n'));
       console.log(results.filter(r => r.startsWith('PASS')).length + ' passed, ' + results.filter(r => r.startsWith('FAIL')).length + ' failed');
@@ -9485,6 +9607,7 @@ async function mainStress() {
       console.log('\nΚόστος: $' + (MODE === 'real' ? budget.spent() : 0).toFixed(2) + '\nΑναφορά: ' + path.join(OUT, 'report.md'));
     }
   } finally {
+    await closeNotesOpen();
     await app.close();
   }
 })().catch(e => { console.error('E2E ERROR', LIB.redact(e && e.stack || String(e), KEY)); process.exit(2); });

@@ -3202,9 +3202,10 @@ function repeatedUserElements(msgs) {
 // them; the closing's screen labels are not named. ON the safety path the note is exactly as before (the safety path does not change).
 // «συνομιλία v1», commit 4 (John, 15/11/2026): and OFF the safety path the note leaves room for ONE brief recognition — it said only "do not say them back" and
 // "ask", so the model filled the gap with the same stock phrase again and again. Not the same recognition twice; one plain sentence of its own is allowed.
-function describeRepeatedElementsCtx(list, offSafetyPath) {
+// ROUND_NOTES_ON (4/12/2026): the third parameter — true (the default, as before) keeps the one brief recognition sentence below; false leaves it out, and the note is the text of e4b2ae6. The call site passes the switch.
+function describeRepeatedElementsCtx(list, offSafetyPath, withRecognition = true) {
   if (!Array.isArray(list) || !list.length) return '';
-  if (offSafetyPath === true) return `\n[CODE-VERIFIED: these words of the user have already been said back to them in an earlier reply: ${list.map(x => '«' + x + '»').join(', ')}. Do not say them back again as an echo, a recap or a quote (NEW MATERIAL). One brief recognition of what they just said is allowed: one plain sentence in your own words, not a stock phrase, and never the same recognition phrase you already used earlier in this conversation. As NEW MATERIAL allows reorganizing what they said when their answer will be new, a CHOICE QUESTION may offer these words as its options, in their own words. Its other two exceptions stay: the one-time closing summary and the user's new phrase quoted in a STOP MOMENT. Ask for what they have NOT said yet.]\n`;
+  if (offSafetyPath === true) return `\n[CODE-VERIFIED: these words of the user have already been said back to them in an earlier reply: ${list.map(x => '«' + x + '»').join(', ')}. Do not say them back again as an echo, a recap or a quote (NEW MATERIAL).${withRecognition ? " One brief recognition of what they just said is allowed: one plain sentence in your own words, not a stock phrase, and never the same recognition phrase you already used earlier in this conversation." : ""} As NEW MATERIAL allows reorganizing what they said when their answer will be new, a CHOICE QUESTION may offer these words as its options, in their own words. Its other two exceptions stay: the one-time closing summary and the user's new phrase quoted in a STOP MOMENT. Ask for what they have NOT said yet.]\n`;
   return `\n[CODE-VERIFIED: these words of the user have already been said back to them in an earlier reply: ${list.map(x => '«' + x + '»').join(', ')}. Do not say them back again (NEW MATERIAL) — the only exceptions are the one-time ΗΡΘΕΣ ΜΕ / ΒΡΗΚΕΣ / ΦΕΥΓΕΙΣ ΜΕ summary and the user's new phrase quoted in a STOP MOMENT. Ask for what they have NOT said yet.]\n`;
 }
 // CLOSING — the ΗΡΘΕΣ ΜΕ / ΒΡΗΚΕΣ / ΦΕΥΓΕΙΣ ΜΕ summary is shown ONCE per session: once one was shown, a later reply loses its three
@@ -7088,6 +7089,11 @@ function detectSelfMarkedTension(text) {
   return STANCE.test(a) && STANCE.test(b) &&
          a.trim().split(/\s+/).length >= 3 && b.trim().split(/\s+/).length >= 3;
 }
+// ROUND_NOTES_ON (John, 4/12/2026, after the audit of the real-model runs #74 and #75): ONE switch for the notes that «συνομιλία v1» added to what the model is sent — note 3 (the ROUND TYPE note), note 4
+// (the one brief recognition inside the NEW MATERIAL note) and notes 5 and 6 (the speak-right offer and its follow-up). CLOSED (false, as shipped): none of the four is sent, and the NEW MATERIAL note is the text of
+// e4b2ae6. OPEN (true): the code of root-list 835bdcb, byte for byte. Note 7 (the ?debug=1 trace) sends nothing and has no switch. The prompt, api/aura.js, the safety path, the list Λ1 and the code closing do not read it.
+// It is read in three places only, at the call sites in generateResponse, never inside a function (the tests run those functions alone). auratests/test_round_notes_flag_0412.js; browser: section NF.
+const ROUND_NOTES_ON = false;
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // «δικαίωμα ομιλίας από υλικό» (John, 15/11/2026), commit 5 of «συνομιλία v1». A PERMISSION, never an order. When the user has given enough material, ONE note tells the
 // model that this reply MAY say back a short connection of DIFFERENT things they gave — as close to their own words as possible, what it does not know yet, open for
@@ -8994,7 +9000,7 @@ IF A ΒΡΗΚΕΣ IS COMPOSED, it may draw on what THEY said about the map: whic
       // SAFETY (real-model run 21, session 16): never on a SUPPORTIVE (crisis / distress) turn — the crisis prompt gets the same
       // suffix, and with the gentle-form note the crisis reply opened with «Ας σταθούμε λίγο εδώ.». That path stays as it was.
       const _notSupportive = currentMode !== "SUPPORTIVE";
-      let repeatedElementsCtx = _notSupportive ? describeRepeatedElementsCtx(repeatedUserElements(msgs), !_safetyPath) : ''; // ADR «15 Νοεμβρίου» (δ)
+      let repeatedElementsCtx = _notSupportive ? describeRepeatedElementsCtx(repeatedUserElements(msgs), !_safetyPath, ROUND_NOTES_ON) : ''; // ADR «15 Νοεμβρίου» (δ)
       const stopMomentCtx = _notSupportive ? describeStopMomentCtx(countStopMoments(msgs), stopMomentGentleOnly(msgs, riskSignalKind.current, stageAActive.current && dangerFromOther.current)) : '';
       const riskClarificationCtx = _notSupportive ? describeRiskClarificationCtx(countRiskClarifications(msgs), ([...msgs].reverse().find(m => m.role === "user") || {}).content) : '';
       // ADR «12 Οκτωβρίου (β)», decision 2: after the safety path, support only — one fixed sentence, never on a SUPPORTIVE turn.
@@ -9030,9 +9036,9 @@ IF A ΒΡΗΚΕΣ IS COMPOSED, it may draw on what THEY said about the map: whic
       // «δικαίωμα ομιλίας» (commit 5): the same slot and the same name. ONE note: the permission to say back a connection of what the user gave, or its follow-up on the next message,
       // or — when neither is due — the ROUND TYPE note, exactly as before (describeSpeakRightCtx hands it back). The record is written only when the offer is sent; a retry of the same turn is the same turn.
       const _srAsked = answersReadinessQuestion(msgs);
-      const _sr = speakRightDecision(_saNotesHeld, _srAsked, msgs, speakRightRef.current, { riskKind: riskSignalKind.current });
+      const _sr = ROUND_NOTES_ON ? speakRightDecision(_saNotesHeld, _srAsked, msgs, speakRightRef.current, { riskKind: riskSignalKind.current }) : { kind: "", held: false };
       if (_sr.kind === "speak") speakRightRef.current = { at: _sr.userCount, mass: _sr.mass };
-      const roundTypeCtx = describeSpeakRightCtx(_sr, msgs, _srAsked);
+      const roundTypeCtx = ROUND_NOTES_ON ? describeSpeakRightCtx(_sr, msgs, _srAsked) : '';
       // PACKAGE 1, item 3 (John, 19/11/2026): ONE note per round. NEW MATERIAL ends «Ask for what they have NOT said yet.»; ROUND TYPE says «this reply must not end with a question» — with ROUND TYPE in
       // this request, NEW MATERIAL is not sent (in John's 6th round the real model did both). Nothing else about either note changes; off the safety path only, as ROUND TYPE itself is.
       repeatedElementsCtx = repeatedElementsForRound(repeatedElementsCtx, roundTypeCtx);
