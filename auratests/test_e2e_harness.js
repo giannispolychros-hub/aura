@@ -185,7 +185,9 @@ assert('E2E: calls are spaced so api/aura.js\'s 20/minute limit can never be hit
 assert('E2E: a fresh model per scenario', /await runScenario\(scen, await makeModel\(\), budget\)/.test(E2E));
 assert('E2E: every request is classified from the request itself', /const cls = LIB\.classifyRequest\(body, APP\);/.test(E2E));
 assert('E2E: only model-written text is flagged (steps with no request show the app\'s own texts)', /const flags = stepReqs\.length \?/.test(E2E));
-assert('E2E: the switch is opened only for the test visit (?stageA=1), never in code', /page\.goto\(BASE \+ '\/\?stageA=1'\)/.test(E2E) && !/STAGE_A_ENABLED/.test(E2E));
+// UPDATED (9/12/2026, the VERSION EVENT): section VE reads the values of the three switches from the source, once each, to know which record to expect — for this switch the one read sw('STAGE_A_ENABLED'); comments aside, the name stands nowhere else.
+// The rule is the same: the script never opens or changes the switch in code — outside comments the name stands once, in that read, and no replace() names it (the only switch the script flips, in a second build, is ROUND_NOTES_ON, in withNotesOpen).
+assert('E2E: the switch is opened only for the test visit (?stageA=1), never in code', /page\.goto\(BASE \+ '\/\?stageA=1'\)/.test(E2E) && (E2E.replace(/^\s*\/\/.*$/gm, '').match(/STAGE_A_ENABLED/g) || []).length === 1 && /sw\('STAGE_A_ENABLED'\)/.test(E2E) && !/\.replace\([^)]*STAGE_A_ENABLED/.test(E2E));
 assert('REPLAY: reads the marker from App.jsx (buildStageAMarker), no retyped copy',
   /buildStageAMarker/.test(RPL) && !/const MARKER = '\\n\[FREE PART/.test(RPL));
 assert('REPLAY: says at the top that it is NOT used for decisions', /ΔΕΝ ΧΡΗΣΙΜΟΠΟΙΕΙΤΑΙ ΓΙΑ ΑΠΟΦΑΣΕΙΣ/.test(RPL.slice(0, 400)));

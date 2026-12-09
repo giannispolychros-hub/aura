@@ -271,6 +271,9 @@ assert('(3.7) the collision logger and the families are not told about it (it ad
   // UPDATED (4/12/2026, ROUND_NOTES_ON, John): the data file still holds 47 entries — FIVE pairs were REBASED (the commit edits lines that the commits of 15/11/2026 had added: the ROUND TYPE note's line, the speak-right decision, the NEW MATERIAL
   // call and its recognition sentence — their `new` text is what stands in src/App.jsx now, their `old` text, the base file's, is untouched) and no pair was added. The check and its value are the same: with all of them taken out src/App.jsx is
   // release-candidate e4b2ae6, byte for byte (sha256 1860c046…). The commit's own six changes: auratests/round_notes_flag_undo.json, proved by auratests/test_round_notes_flag_0412.js (3.2).
+  // UPDATED (9/12/2026, the VERSION EVENT, John): the data file holds three more entries at its end (50 now) — the record of the version of a build: the block of functions before the export comment, the one call
+  // recordTelemetry("version", …) after «session_started», and the one line of the ?debug=1 panel (new → old: a pure addition; the same three as auratests/version_event_undo.json, proved by auratests/test_version_event_0912.js (5.1)).
+  // The old entries are untouched; the check and its value are the same: with all of them taken out src/App.jsx is release-candidate e4b2ae6, byte for byte (sha256 1860c046…).
   const UNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'conversation_v1_undo.json'), 'utf8'));
   const present = UNDO.filter(([nw]) => raw.split(nw).length === 2).length;
   let back = raw; for (const [nw, old] of UNDO) back = back.split(nw).join(old);

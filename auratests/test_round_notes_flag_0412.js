@@ -2,7 +2,7 @@
 // and notes 5 and 6 (the speak-right offer and its follow-up). It ships CLOSED (false). Code only: the fixed prompt (7e52268becda7360), api/aura.js (675564a7…), line 912, the safety path, the list Λ1
 // and the code closing are not touched. Why: in the two real-model runs that can be compared (#74 with the notes, #75 without; same prompt, same personas) the notes reached 10 of 26 requests and nothing
 // can be concluded from n=1 — and a revert of the five commits does not exist (66 conflicting places, and the list Λ1 reads the speak-right helpers). One switch at the call sites does.
-//  (1) the switch: one declaration, closed; three readers, all at call sites in generateResponse; nobody else reads it.
+//  (1) the switch: one declaration, closed; three readers, all at call sites in generateResponse; and, since 9/12, ONE report of its value (currentVersionFields, for the «version» record of a session — never a gate); nobody else reads it.
 //  (2) CLOSED: what the three call sites do (the lines are evaluated, with stand-ins): no decision, no note; NEW MATERIAL is never withdrawn; its text is the one of e4b2ae6, without the recognition sentence.
 //  (3) OPEN: the code of root-list 835bdcb, byte for byte — the six changes of this commit (auratests/round_notes_flag_undo.json, new → old), taken out, give that file (sha256 c60a021e…).
 //  (4) nothing else moved: the prompt, api/aura.js, line 912, the list Λ1, the code closing, the safety detectors and the other notes.
@@ -25,16 +25,21 @@ const fnOf = (text, n) => { const a = text.indexOf('\nfunction ' + n + '('); ret
 const load = n => { try { return new Function(fnOf(raw, n) + '\nreturn ' + n + ';')(); } catch (e) { console.log('LOAD ERROR ' + n + ' — ' + e.message); return null; } };
 
 // the file of root-list 835bdcb, rebuilt from this one: the six changes of this commit taken out
+// UPDATED (9/12/2026, the VERSION EVENT): the file now also holds the three changes of the version event (auratests/version_event_undo.json). They are taken out FIRST — that gives the file of 4a5dc9c, this switch's commit — and then the six, exactly as before.
+const VUNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'version_event_undo.json'), 'utf8'));
 const UNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'round_notes_flag_undo.json'), 'utf8'));
 const present = UNDO.filter(([nw]) => count(raw, nw) === 1).length;
-let OLD = raw; for (const [nw, old] of UNDO) OLD = OLD.split(nw).join(old);
+let OLD = raw; for (const [nw, old] of VUNDO) OLD = OLD.split(nw).join(old);
+for (const [nw, old] of UNDO) OLD = OLD.split(nw).join(old);
 const OLD_APP_SHA = 'c60a021eaf782aebcba75736b688cbcb8195b117d2a0765c5652290c3a4360d0';
 
 // ── (1) the switch ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 assert('(1.1) ONE declaration at the top level of src/App.jsx, CLOSED: «const ROUND_NOTES_ON = false;» — with its comment right above it', count(raw, '\nconst ROUND_NOTES_ON = false;\n') === 1 &&
   /\n\/\/ It is read in three places only, at the call sites in generateResponse[^\n]*\nconst ROUND_NOTES_ON = false;\n/.test(raw) && !/\n\s+const ROUND_NOTES_ON\b/.test(raw) && !/\bROUND_NOTES_ON = true\b/.test(raw));
-assert('(1.2) the name stands in four places only: the declaration and three readers (the decision, the note, the NEW MATERIAL call) — not in the prompt, not in any other function',
-  count(CODE, 'ROUND_NOTES_ON') === count(CODE.split('\n').filter(l => /^\/\/ /.test(l)).join('\n'), 'ROUND_NOTES_ON') + 4 && count(raw.slice(_i, _e), 'ROUND_NOTES_ON') === 0);
+// UPDATED (9/12/2026, the VERSION EVENT): a fifth place — currentVersionFields — reads the switch to REPORT it in the one «version» record of a session: a report, never a gate (nothing branches on what it returns; test_version_event_0912.js (3.5)).
+// The three readers of the notes are as they were; the count was 4 (the declaration and three readers) and is 5; the new one is pinned to its function.
+assert('(1.2) the name stands in five places only: the declaration, three readers (the decision, the note, the NEW MATERIAL call) and the one report of the version record (currentVersionFields) — not in the prompt, not in any other function',
+  count(CODE, 'ROUND_NOTES_ON') === count(CODE.split('\n').filter(l => /^\/\/ /.test(l)).join('\n'), 'ROUND_NOTES_ON') + 5 && count(fnOf(raw, 'currentVersionFields'), 'ROUND_NOTES_ON') === 1 && count(raw.slice(_i, _e), 'ROUND_NOTES_ON') === 0);
 assert('(1.3) reader 1: the decision of the speak-right offer is made only when the switch is open — closed it is «nothing», held false',
   CODE.includes('const _sr = ROUND_NOTES_ON ? speakRightDecision(_saNotesHeld, _srAsked, msgs, speakRightRef.current, { riskKind: riskSignalKind.current }) : { kind: "", held: false };'));
 assert('(1.4) reader 2: the one note of the slot (ROUND TYPE, the offer, its follow-up) is built only when the switch is open — closed it is the empty string',

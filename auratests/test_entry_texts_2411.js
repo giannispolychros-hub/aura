@@ -150,8 +150,10 @@ const MIC_DIV = '{speechSupported && (<div style={{marginTop:"8px",fontSize:"11p
   const fp = api.toString('utf8').match(/core: \{ length: \d+, sha256: "([0-9a-f]{16})/);
   assert('GUARD — (6.1) the core prompt is still 7e52268becda7360 and api/aura.js is byte for byte the same (sha256 675564a7985438c8…): this item is texts of the screens only', !!fp && fp[1] === '7e52268becda7360' && sha(api).startsWith('675564a7985438c8'));
   assert('GUARD — (6.2) line 912 of src/App.jsx is the same (sha256 of the line)', sha(raw.split('\n')[911]).startsWith('287fb3ce5ee3c1fb'));
-  assert('GUARD — (6.3) the entry screen keeps its gate (an empty, unstarted session) and its start button calls the same functions', /\{messages\.length === 0 && !sessionStarted && introChoice === null && \(/.test(CODE) &&
-    ENTRY.includes('setIntroChoice("direct");setSessionStarted(true);recordTelemetry("session_started");setTimeout(()=>textareaRef.current?.focus(),50);'));
+  // UPDATED (9/12/2026, the VERSION EVENT): the start button now ALSO writes the one «version» record of the session, right after «session_started» — recordTelemetry("version", currentVersionFields()); a record of numbers and flags in the
+  // device log. Everything else in the handler is as it was, in the same order (the same functions, the same focus); the guard is the same one, with the one new call in it.
+  assert('GUARD — (6.3) the entry screen keeps its gate (an empty, unstarted session) and its start button calls the same functions (plus, since 9/12, the one record of the version)', /\{messages\.length === 0 && !sessionStarted && introChoice === null && \(/.test(CODE) &&
+    ENTRY.includes('setIntroChoice("direct");setSessionStarted(true);recordTelemetry("session_started");recordTelemetry("version", currentVersionFields());setTimeout(()=>textareaRef.current?.focus(),50);'));
   assert('GUARD — (6.4) the old first screen still ends with the same two buttons and remembers the visit in the same place («aura_intro_seen»)',
     (INTRO + CODE.slice(INTRO_END, INTRO_END + 700)).includes('className="intro-continue"') && CODE.slice(INTRO_END, INTRO_END + 700).includes('localStorage.setItem("aura_intro_seen","1")'));
 }

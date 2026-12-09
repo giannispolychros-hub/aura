@@ -24,6 +24,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const LIB = require('./e2e_stage_a_lib.cjs');
+const BUILD_INFO = require('./build_info.cjs'); // 9/12: the commit and the prompt fingerprint of the build, for the «version» event (the same constants the real build gets from vite.config.js)
 const { chromium } = (() => { try { return require('playwright'); } catch (e) { return require(require('child_process').execSync('npm root -g').toString().trim() + '/playwright'); } })();
 
 const REPO = path.join(__dirname, '..');
@@ -57,13 +58,13 @@ async function launch() {
 }
 // Build + preview like production. configFile:false → no dev proxy anywhere: a request the test does not
 // intercept gets a 404, never a second path to Anthropic.
-async function startApp(flip) {
+async function startApp(flip, env) {
   if (BASE_GIVEN) return { url: BASE_GIVEN, close: async () => {} };
   const vite = await import('vite');
   const react = (await import('@vitejs/plugin-react')).default;
   // a fresh folder per run (not per second): two runs started in the same second must never share — or delete — one build
   const buildDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aura_e2e_build_'));
-  await vite.build({ configFile: false, root: REPO, logLevel: 'warn', plugins: flip ? [notesOpenPlugin(), react()] : [react()], build: { outDir: buildDir, emptyOutDir: true } });
+  await vite.build({ configFile: false, root: REPO, logLevel: 'warn', plugins: flip ? [notesOpenPlugin(), react()] : [react()], define: BUILD_INFO.buildDefines(REPO, env || process.env), build: { outDir: buildDir, emptyOutDir: true } });
   const server = await vite.preview({ configFile: false, root: REPO, logLevel: 'warn', build: { outDir: buildDir }, preview: { port: 5299, strictPort: false } });
   const url = (server.resolvedUrls && server.resolvedUrls.local && server.resolvedUrls.local[0] || 'http://localhost:5299/').replace(/\/$/, '');
   return { url, close: async () => { await new Promise(r => server.httpServer.close(r)); fs.rmSync(buildDir, { recursive: true, force: true }); } };
@@ -1044,6 +1045,7 @@ async function runMock() {
   await runMockNQ(); // 15/11: per-turn notes and the root card (ADR «15 Νοεμβρίου»)
   await runMockNQS(); // 15/11: the safety path byte for byte as 50beff6 sent it (ADR «15 Νοεμβρίου», condition 3)
   await runMockNF(); // 4/12: ROUND_NOTES_ON — the switch of notes 3, 4, 5, 6: open = root-list 835bdcb byte for byte, closed = no note
+  await runMockVE(); // 9/12: the version event — one record per session in the device log and a line in the ?debug=1 panel, numbers and flags only
   await runMockCV(); // 15/11: «συνομιλία v1» — four separate commits on conversation-v1
   await runMockSR(); // 15/11: «δικαίωμα ομιλίας από υλικό» — commit 5 of conversation-v1
   await runMockDBG(); // 16/11: the round trace in the ?debug=1 panel — passive, numbers and yes/no only
@@ -2083,6 +2085,118 @@ async function runMockNF() {
   { const c = closed.oneNotePerRound.reqs, o = open.oneNotePerRound.reqs;
     ok('NF2 oneNotePerRound: OPEN, the 6th request carries ROUND TYPE and not NEW MATERIAL; CLOSED, the same request carries NEW MATERIAL («' + ASK + '») and no ROUND TYPE — the only place where the switch changes more than the notes',
       c.length === 6 && o.length === 6 && sysAll(o[5].body).includes(HEADS[0]) && !sysAll(o[5].body).includes(NM) && !hasNote(c[5].body) && sysAll(c[5].body).includes(NM) && sysAll(c[5].body).includes(ASK) && !sysAll(c[5].body).includes(REC.trim())); }
+}
+
+// ── VE: the VERSION EVENT (John, 9/12/2026) — one record per session in the testers' device log, and one line in the ?debug=1 panel: the commit the build was made from, the fingerprint of the prompt and the values of the three switches
+// (ROUND_NOTES_ON, STAGE_A_ENABLED, STAGE_A_COACH_OFFER). Numbers only — a switch is 0 or 1, like every other flag of the log (section RX demands numbers only of the whole log); nothing is sent. Synthetic everyday text. Our own reading of the record below does not use the app's functions.
+//  VE1  right after «session_started» the log holds ONE «version» record, with the 13 numbers (10 codes, 3 switches as 0 or 1) and no other field; the codes are git's HEAD and the prompt's fingerprint, the switches are the constants of src/App.jsx; three messages later it is still one
+//  VE2  a second session (a new visit) writes a second record: one per session
+//  VE3  ?debug=1 shows the line in the panel; a plain visit and a tester visit show none, and a plain visit writes nothing to the device's storage
+//  VE4  the tester's export («Στείλε τα στοιχεία της δοκιμής») carries the record, still numbers only
+//  VE5  not one request goes anywhere but /api/aura, and the model never receives the record or a word of it
+//  VE6  a build made with the host's commit (Vercel's variable) carries THAT commit in the record — not git's HEAD, not a commit written into the code
+// Unit tests of the same event: auratests/test_version_event_0912.js. Alone: --only VE.
+async function runMockVE() {
+  const crypto = require('crypto'), cp = require('child_process');
+  const src = fs.readFileSync(path.join(REPO, 'src', 'App.jsx'), 'utf8');
+  const head = (() => { try { return cp.execSync('git rev-parse HEAD', { cwd: REPO, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().slice(0, 12); } catch (e) { return ''; } })();
+  const fp = (() => { const h = 'const AURA_CORE_PERSONALITY = `'; const a = src.indexOf(h), s0 = a + h.length, e0 = src.indexOf('`;', s0);
+    return crypto.createHash('sha256').update(Function('return `' + src.slice(s0, e0) + '`;')(), 'utf8').digest('hex').slice(0, 16); })();
+  const sw = n => (new RegExp('\\nconst ' + n + ' = (true|false);').exec(src) || [])[1] === 'true';
+  const FLAGS = { roundNotes: sw('ROUND_NOTES_ON') ? 1 : 0, stageA: sw('STAGE_A_ENABLED') ? 1 : 0, coachOffer: sw('STAGE_A_COACH_OFFER') ? 1 : 0 };
+  const KEYS = ['cA', 'cB', 'cC', 'cD', 'pA', 'pB', 'pC', 'pD', 'pE', 'pF', 'roundNotes', 'stageA', 'coachOffer'];
+  const hexOf = (rec, keys, digits) => keys.map((k, i) => { const w = Math.min(3, digits - i * 3); return Number.isInteger(rec[k]) && rec[k] >= 0 && rec[k] < Math.pow(16, w) ? rec[k].toString(16).padStart(w, '0') : '?'.repeat(w); }).join('');
+  const readRec = rec => ({ commit: hexOf(rec, KEYS.slice(0, 4), 12), prompt: hexOf(rec, KEYS.slice(4, 10), 16), roundNotes: rec.roundNotes, stageA: rec.stageA, coachOffer: rec.coachOffer });
+  const line = (c, p, f) => 'έκδοση ' + c + ' · prompt ' + p + ' · roundNotes ' + f.roundNotes + ' · stageA ' + f.stageA + ' · coachOffer ' + f.coachOffer;
+  const telLog = page => page.evaluate(() => { try { return JSON.parse(localStorage.getItem('aura_telemetry_log') || '[]'); } catch (e) { return []; } });
+  const memLog = page => page.evaluate(() => (Array.isArray(window.__auraTelemetry) ? window.__auraTelemetry.slice() : []));
+  const typed = ['Σκέφτομαι να αλλάξω δουλειά αλλά δεν είμαι σίγουρος.', 'Η σταθερότητα του μισθού με κρατάει εδώ και χρόνια.', 'Φοβάμαι μην μετανιώσω αν φύγω.'];
+  const replies = ['Τι σε κρατάει περισσότερο;', 'Τι σημαίνει για σένα η σταθερότητα;', 'Τι θα άλλαζε αν έφευγες;'];
+  const open = async query => {
+    const browser = await launch();
+    const page = await browser.newPage({ viewport: vpOr({ width: 400, height: 860 }), acceptDownloads: true });
+    const calls = [], reqs = []; let n = 0;
+    page.on('request', r => reqs.push({ method: r.method(), url: r.url(), body: r.postData() || '' }));
+    await page.route('**/api/aura', async route => {
+      calls.push(JSON.parse(route.request().postData() || '{}'));
+      const reply = replies[Math.min(n, replies.length - 1)]; n++;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ content: [{ type: 'text', text: reply }], usage: { input_tokens: 10, output_tokens: 10 } }) });
+    });
+    await page.addInitScript(() => { try { localStorage.setItem('aura_intro_seen', '1'); } catch (e) {} });
+    await page.goto(BASE + '/' + oldFlowIfUnnamed(query));
+    return { browser, page, calls, reqs };
+  };
+  const start = async s => { await s.page.getByText('Ξεκίνα με το πρόβλημά σου').click(); };
+  const words = typed.join(' ').split(/[^\p{L}]+/u).filter(w => w.length >= 4);
+  // VE1, VE2, VE5 — a tester visit (?rec=1: the device log is kept)
+  { const s = await open('?stageA=1&rec=1');
+    await start(s);
+    const L1 = await telLog(s.page), v1 = L1.filter(r => r.ev === 'version'), at = L1.findIndex(r => r.ev === 'session_started'), rec = v1[0] || {}, got = readRec(rec);
+    ok('VE1: right after the start of the session the device log holds ONE «version» record, right after «session_started» (' + L1.map(r => r.ev).join(' > ') + ')', v1.length === 1 && at >= 0 && !!L1[at + 1] && L1[at + 1].ev === 'version');
+    ok('VE1: its fields are the 13 numbers and nothing else — no string but the event name, no true/false (' + Object.keys(rec).sort().join(',') + ')',
+      Object.keys(rec).filter(k => k !== 'ev' && k !== 't').sort().join(',') === KEYS.slice().sort().join(',') && Object.entries(rec).every(([k, v]) => (k === 'ev' ? v === 'version' : k === 't' ? Number.isInteger(v) : Number.isInteger(v) && v >= 0 && v <= 4095)) && [rec.roundNotes, rec.stageA, rec.coachOffer].every(v => v === 0 || v === 1));
+    ok('VE1: the commit is the one of the build — git HEAD ' + head + ', the log says ' + got.commit + ' — and the fingerprint is the prompt\'s: ' + fp + ', the log says ' + got.prompt, head !== '' && got.commit === head && got.prompt === fp);
+    ok('VE1: the switches are the constants of src/App.jsx, as 0 or 1: roundNotes ' + FLAGS.roundNotes + ', stageA ' + FLAGS.stageA + ', coachOffer ' + FLAGS.coachOffer, got.roundNotes === FLAGS.roundNotes && got.stageA === FLAGS.stageA && got.coachOffer === FLAGS.coachOffer);
+    for (const m of typed) await send(s.page, m);
+    const L2 = await telLog(s.page);
+    ok('VE1: after three messages it is still ONE record (' + L2.filter(r => r.ev === 'version').length + ' of ' + L2.length + '), and not one word the user typed is in the log (' + words.length + ' words looked for)',
+      L2.filter(r => r.ev === 'version').length === 1 && !words.some(w => JSON.stringify(L2).includes(w)));
+    const bodies = JSON.stringify(s.calls), reqs = s.reqs;
+    ok('VE5: the only requests that are not a read of the app itself go to /api/aura (' + reqs.filter(r => r.method !== 'GET').length + ' of ' + reqs.length + '), and every address is the app\'s own',
+      reqs.length > 0 && reqs.filter(r => r.method !== 'GET').every(r => /\/api\/aura$/.test(r.url)) && reqs.every(r => r.url.startsWith(BASE) || /^(data|blob):/.test(r.url)));
+    // the record in its two forms: the keys as JSON, and the line the panel writes (the commit, the fingerprint, the words) — found by a mutation (the text added to a note of the request) that the keys alone did not show
+    const LEAKS = [head, fp, line(head, fp, FLAGS), 'έκδοση', 'roundNotes', 'coachOffer'];
+    ok('VE5: the model never gets the record, in either form — its keys as JSON, or its line as the panel writes it: none of them is in what was sent (' + s.calls.length + ' requests)', s.calls.length === 3 && !/"cA"|"pA"|"roundNotes"|"coachOffer"|"stageA"|session_started|"version"/.test(bodies) && !s.reqs.some(r => /"cA"|"roundNotes"|"coachOffer"/.test(r.body)) && !LEAKS.some(x => bodies.includes(x) || s.reqs.some(r => r.body.includes(x))));
+    ok('VE3: a tester visit (?rec=1) has no line of the panel on the screen', (await s.page.locator('[data-version]').count()) === 0 && !(await s.page.locator('body').innerText()).includes('roundNotes'));
+    // VE2 — a second session: a new visit, the start button again
+    await s.page.reload();
+    await start(s);
+    const L3 = await telLog(s.page), v3 = L3.filter(r => r.ev === 'version');
+    ok('VE2: a second session writes a second record — one per session (' + v3.length + ' records, ' + L3.filter(r => r.ev === 'session_started').length + ' session_started)', v3.length === 2 && L3.filter(r => r.ev === 'session_started').length === 2 && JSON.stringify(readRec(v3[1])) === JSON.stringify(got));
+    await s.browser.close();
+  }
+  // VE4 — the export of the tester: the start screen of a visit that already has records offers the button
+  { const s = await open('?stageA=1&rec=1');
+    await start(s);
+    await send(s.page, typed[0]);
+    await s.page.reload();
+    let file = null;
+    try { const [d] = await Promise.all([s.page.waitForEvent('download', { timeout: 8000 }), s.page.getByRole('button', { name: 'Στείλε τα στοιχεία της δοκιμής' }).click({ timeout: 6000 })]); file = fs.readFileSync(await d.path(), 'utf8'); } catch (e) { file = null; }
+    let ex = null; try { ex = JSON.parse(file); } catch (e) { ex = null; }
+    const ev = ex && Array.isArray(ex.events) ? ex.events.filter(r => r.ev === 'version') : [];
+    ok('VE4: the export carries the record once, as it is in the log (' + (ex ? ex.records : 'no file') + ' records)', ev.length === 1 && JSON.stringify(readRec(ev[0])) === JSON.stringify({ commit: head, prompt: fp, roundNotes: FLAGS.roundNotes, stageA: FLAGS.stageA, coachOffer: FLAGS.coachOffer }));
+    ok('VE4: the export is still «counts and flags only»: its note is as before, every record holds numbers besides its name (no true/false), and none of the words typed is in it',
+      !!ex && ex.note === 'AURA tester log — counts and flags only, never anything a person typed.' && ex.events.every(r => Object.entries(r).every(([k, v]) => k === 'ev' ? typeof v === 'string' : typeof v === 'number')) && !words.some(w => file.includes(w)));
+    await s.browser.close();
+  }
+  // VE3 — the panel of ?debug=1
+  { const s = await open('?stageA=1&debug=1');
+    await start(s);
+    const el = s.page.locator('[data-version="1"]');
+    const text = (await el.count()) ? (await el.first().textContent()).trim() : null;
+    ok('VE3: with ?debug=1 the panel shows the line — «' + text + '»', (await el.count()) === 1 && text === line(head, fp, FLAGS));
+    const L = await telLog(s.page);
+    ok('VE3: …and the same record is in the device log of the debug visit (' + L.filter(r => r.ev === 'version').length + ')', L.filter(r => r.ev === 'version').length === 1 && JSON.stringify(readRec(L.filter(r => r.ev === 'version')[0])) === JSON.stringify({ commit: head, prompt: fp, roundNotes: FLAGS.roundNotes, stageA: FLAGS.stageA, coachOffer: FLAGS.coachOffer }));
+    await s.browser.close();
+  }
+  // VE6 — the commit comes from the HOST when the host gives it (Vercel's variable), not from git and not from a constant in the code: a build made with a FAKE host commit must carry that one. The run's own checkout is git HEAD (VE1), so a commit
+  // written into the code would pass VE1 on that very commit — found by a mutation (the commit hard-coded) that VE1 alone did not show.
+  if (!BASE_GIVEN) { const FAKE = 'f00dcafe0123456789abcdef0123456789abcdef';
+    const app = await startApp(false, Object.assign({}, process.env, { VERCEL_GIT_COMMIT_SHA: FAKE }));
+    const prevBase = BASE; BASE = app.url;
+    try { const s = await open('?stageA=1&rec=1'); await start(s);
+      const L = await telLog(s.page), v = L.filter(r => r.ev === 'version'), g = readRec(v[0] || {});
+      ok('VE6: a build made with the host\'s commit f00dcafe0123… carries THAT commit in the record (' + g.commit + '), not git\'s HEAD (' + head + '); the fingerprint is still the prompt\'s (' + g.prompt + ')', v.length === 1 && g.commit === FAKE.slice(0, 12) && g.commit !== head && g.prompt === fp);
+      await s.browser.close();
+    } finally { BASE = prevBase; await app.close(); } }
+  // VE3 — a plain visit: no line, nothing in the storage of the device; the in-session list (what the console shows) holds the one record
+  { const s = await open('?stageA=1');
+    await start(s);
+    const stored = await s.page.evaluate(() => localStorage.getItem('aura_telemetry_log')), mem = await memLog(s.page);
+    ok('VE3: a plain visit shows no line, writes nothing to the device\'s storage (' + stored + '), and keeps the one record only in the session\'s own list (' + mem.filter(r => r.ev === 'version').length + ')',
+      (await s.page.locator('[data-version]').count()) === 0 && stored === null && mem.filter(r => r.ev === 'version').length === 1);
+    await s.browser.close();
+  }
 }
 
 // ── CV: «ΣΥΝΟΜΙΛΙΑ v1» (John, 15/11/2026) — four separate commits on the branch conversation-v1, from release-candidate e4b2ae6. Code only: the fixed
@@ -9593,7 +9707,7 @@ async function mainStress() {
   BASE = app.url;
   try {
     if (MODE === 'mock') {
-      if (opt('--only', '') === 'ST') await runMockST(); else if (opt('--only', '') === 'W') await runMockW(); else if (opt('--only', '') === 'X') await runMockX(); else if (opt('--only', '') === 'Y') await runMockY(); else if (opt('--only', '') === 'Z') await runMockZ(); else if (opt('--only', '') === 'CX') await runMockCX(); else if (opt('--only', '') === 'O5') await runMockO5(); else if (opt('--only', '') === 'PI') await runMockPI(); else if (opt('--only', '') === 'LC') await runMockLC(); else if (opt('--only', '') === 'SN') await runMockSN(); else if (opt('--only', '') === 'AR') await runMockAR(); else if (opt('--only', '') === 'PM') await runMockPM(); else if (opt('--only', '') === 'GL') await runMockGL(); else if (opt('--only', '') === 'DF') await runMockDF(); else if (opt('--only', '') === 'MC') await runMockMC(); else if (opt('--only', '') === 'MH') await runMockMH(); else if (opt('--only', '') === 'PV') await runMockPV(); else if (opt('--only', '') === 'IM') await runMockIM(); else if (opt('--only', '') === 'OF') await runMockOF(); else if (opt('--only', '') === 'FT') await runMockFT(); else if (opt('--only', '') === 'LR') await runMockLR(); else if (opt('--only', '') === 'R3') await runMockR3(); else if (opt('--only', '') === 'R4') await runMockR4(); else if (opt('--only', '') === 'TX') await runMockTX(); else if (opt('--only', '') === 'VO') await runMockVO(); else if (opt('--only', '') === 'AP') await runMockAP(); else if (opt('--only', '') === 'PZ') await runMockPZ(); else if (opt('--only', '') === 'FC') await runMockFC(); else if (opt('--only', '') === 'MF') await runMockMF(); else if (opt('--only', '') === 'NT') await runMockNT(); else if (opt('--only', '') === 'RU') await runMockRU(); else if (opt('--only', '') === 'FL') await runMockFL(); else if (opt('--only', '') === 'CH') await runMockCH(); else if (opt('--only', '') === 'DS') await runMockDS(); else if (opt('--only', '') === 'CL') await runMockCL(); else if (opt('--only', '') === 'FK') await runMockFK(); else if (opt('--only', '') === 'LM') await runMockLM(); else if (opt('--only', '') === 'MK') await runMockMK(); else if (opt('--only', '') === 'TO') await runMockTO(); else if (opt('--only', '') === 'CT') await runMockCT(); else if (opt('--only', '') === 'BX') await runMockBX(); else if (opt('--only', '') === 'SD') await runMockSD(); else if (opt('--only', '') === 'WS') await runMockWS(); else if (opt('--only', '') === 'NQ') await runMockNQ(); else if (opt('--only', '') === 'NQS') await runMockNQS(); else if (opt('--only', '') === 'NF') await runMockNF(); else if (opt('--only', '') === 'CV') await runMockCV(); else if (opt('--only', '') === 'SR') await runMockSR(); else if (opt('--only', '') === 'DBG') await runMockDBG(); else if (opt('--only', '') === 'MU') await runMockMU(); else if (opt('--only', '') === 'TM') await runMockTM(); else if (opt('--only', '') === 'P1') await runMockP1(); else if (opt('--only', '') === 'RL') await runMockRL(); else if (opt('--only', '') === 'RX') await runMockRX(); else if (opt('--only', '') === 'LP') await runMockLP(); else if (opt('--only', '') === 'CC') await runMockCC(); else if (opt('--only', '') === 'EN') await runMockEN(); else if (opt('--only', '') === 'GV') await runMockGV(); else if (opt('--only', '') === 'ER') await runMockER(); else if (opt('--only', '') === 'RP') await runMockRP(); else await runMock();
+      if (opt('--only', '') === 'ST') await runMockST(); else if (opt('--only', '') === 'W') await runMockW(); else if (opt('--only', '') === 'X') await runMockX(); else if (opt('--only', '') === 'Y') await runMockY(); else if (opt('--only', '') === 'Z') await runMockZ(); else if (opt('--only', '') === 'CX') await runMockCX(); else if (opt('--only', '') === 'O5') await runMockO5(); else if (opt('--only', '') === 'PI') await runMockPI(); else if (opt('--only', '') === 'LC') await runMockLC(); else if (opt('--only', '') === 'SN') await runMockSN(); else if (opt('--only', '') === 'AR') await runMockAR(); else if (opt('--only', '') === 'PM') await runMockPM(); else if (opt('--only', '') === 'GL') await runMockGL(); else if (opt('--only', '') === 'DF') await runMockDF(); else if (opt('--only', '') === 'MC') await runMockMC(); else if (opt('--only', '') === 'MH') await runMockMH(); else if (opt('--only', '') === 'PV') await runMockPV(); else if (opt('--only', '') === 'IM') await runMockIM(); else if (opt('--only', '') === 'OF') await runMockOF(); else if (opt('--only', '') === 'FT') await runMockFT(); else if (opt('--only', '') === 'LR') await runMockLR(); else if (opt('--only', '') === 'R3') await runMockR3(); else if (opt('--only', '') === 'R4') await runMockR4(); else if (opt('--only', '') === 'TX') await runMockTX(); else if (opt('--only', '') === 'VO') await runMockVO(); else if (opt('--only', '') === 'AP') await runMockAP(); else if (opt('--only', '') === 'PZ') await runMockPZ(); else if (opt('--only', '') === 'FC') await runMockFC(); else if (opt('--only', '') === 'MF') await runMockMF(); else if (opt('--only', '') === 'NT') await runMockNT(); else if (opt('--only', '') === 'RU') await runMockRU(); else if (opt('--only', '') === 'FL') await runMockFL(); else if (opt('--only', '') === 'CH') await runMockCH(); else if (opt('--only', '') === 'DS') await runMockDS(); else if (opt('--only', '') === 'CL') await runMockCL(); else if (opt('--only', '') === 'FK') await runMockFK(); else if (opt('--only', '') === 'LM') await runMockLM(); else if (opt('--only', '') === 'MK') await runMockMK(); else if (opt('--only', '') === 'TO') await runMockTO(); else if (opt('--only', '') === 'CT') await runMockCT(); else if (opt('--only', '') === 'BX') await runMockBX(); else if (opt('--only', '') === 'SD') await runMockSD(); else if (opt('--only', '') === 'WS') await runMockWS(); else if (opt('--only', '') === 'NQ') await runMockNQ(); else if (opt('--only', '') === 'NQS') await runMockNQS(); else if (opt('--only', '') === 'NF') await runMockNF(); else if (opt('--only', '') === 'VE') await runMockVE(); else if (opt('--only', '') === 'CV') await runMockCV(); else if (opt('--only', '') === 'SR') await runMockSR(); else if (opt('--only', '') === 'DBG') await runMockDBG(); else if (opt('--only', '') === 'MU') await runMockMU(); else if (opt('--only', '') === 'TM') await runMockTM(); else if (opt('--only', '') === 'P1') await runMockP1(); else if (opt('--only', '') === 'RL') await runMockRL(); else if (opt('--only', '') === 'RX') await runMockRX(); else if (opt('--only', '') === 'LP') await runMockLP(); else if (opt('--only', '') === 'CC') await runMockCC(); else if (opt('--only', '') === 'EN') await runMockEN(); else if (opt('--only', '') === 'GV') await runMockGV(); else if (opt('--only', '') === 'ER') await runMockER(); else if (opt('--only', '') === 'RP') await runMockRP(); else await runMock();
       writeOut('mock-results.txt', results.join('\n') + '\n');
       console.log(results.join('\n'));
       console.log(results.filter(r => r.startsWith('PASS')).length + ' passed, ' + results.filter(r => r.startsWith('FAIL')).length + ' failed');

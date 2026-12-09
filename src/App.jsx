@@ -5100,6 +5100,53 @@ function recordTelemetry(event, fields) {
   } catch (e) { return null; }
 }
 
+// VERSION EVENT (John, 9/12/2026) — ONE record per session, in the device log (and as a line in the ?debug=1 panel), that says which build the numbers came from: the commit the build was made from, the fingerprint of its
+// prompt, and the three switches that change what the app does. Until now a run could be tied to a version only by git archaeology (the audit of the runs #74 and #75). NUMBERS ONLY, through the schema above,
+// which this event does not touch: a hex code is written as whole numbers of three hex digits each (0–4095), a switch as 0 (closed) or 1 (open), like every other flag of this log — recordTelemetry still drops every string, so no text could get in, and the tester export
+// still keeps «counts and flags only». The commit and the fingerprint come from the BUILD (scripts/build_info.cjs, through «define» in vite.config.js), never from anything a user typed. Nothing is sent: the record goes into
+// the same device log as the others, and REMOTE_TELEMETRY_ENABLED stays false. Layout: commit (its first 12 hex digits) → cA cB cC cD · prompt fingerprint (16 hex digits) → pA pB pC pD pE (3 digits each) and pF (the last
+// digit) · switches roundNotes (ROUND_NOTES_ON), stageA (STAGE_A_ENABLED), coachOffer (STAGE_A_COACH_OFFER), each 0 or 1. The ?debug=1 line shows these field names, never the names of the constants: a constant name inside a string would count as one more
+// reader of its switch for the tests that count the readers. auratests/test_version_event_0912.js; browser: section VE.
+/* global __AURA_COMMIT__, __AURA_PROMPT__ */
+const BUILD_COMMIT = typeof __AURA_COMMIT__ === "string" ? __AURA_COMMIT__ : "";
+const BUILD_PROMPT = typeof __AURA_PROMPT__ === "string" ? __AURA_PROMPT__ : "";
+const VERSION_KEYS = { commit: ["cA", "cB", "cC", "cD"], prompt: ["pA", "pB", "pC", "pD", "pE", "pF"] };
+function hexToCodes(hex, digits) {
+  if (typeof hex !== "string" || hex.length !== digits || !/^[0-9a-f]+$/.test(hex)) return [];
+  const out = [];
+  for (let i = 0; i < digits; i += 3) out.push(parseInt(hex.slice(i, i + 3), 16));
+  return out;
+}
+function codesToHex(codes, digits) {
+  const need = Math.ceil(digits / 3);
+  if (!Array.isArray(codes) || codes.length !== need) return "";
+  let out = "";
+  for (let i = 0; i < need; i++) {
+    const w = Math.min(3, digits - i * 3), c = codes[i];
+    if (!Number.isInteger(c) || c < 0 || c >= Math.pow(16, w)) return "";
+    out += c.toString(16).padStart(w, "0");
+  }
+  return out;
+}
+function buildVersionFields(commit, prompt, switches) {
+  const f = {};
+  hexToCodes(typeof commit === "string" ? commit.slice(0, 12) : "", 12).forEach((v, i) => { f[VERSION_KEYS.commit[i]] = v; });
+  hexToCodes(typeof prompt === "string" ? prompt.slice(0, 16) : "", 16).forEach((v, i) => { f[VERSION_KEYS.prompt[i]] = v; });
+  const s = switches && typeof switches === "object" ? switches : {};
+  f.roundNotes = s.roundNotes === true ? 1 : 0; f.stageA = s.stageA === true ? 1 : 0; f.coachOffer = s.coachOffer === true ? 1 : 0;
+  return f;
+}
+// the facts of THIS build — the one place that reads the switches for the record: a report, never a gate (nothing branches on what it returns; STAGE_A_ENABLED is read through its own function, as everywhere else)
+function currentVersionFields() {
+  return buildVersionFields(BUILD_COMMIT, BUILD_PROMPT, { roundNotes: ROUND_NOTES_ON, stageA: isStageAActive(""), coachOffer: STAGE_A_COACH_OFFER });
+}
+function versionText(rec) {
+  const r = rec && typeof rec === "object" ? rec : {};
+  const flag = v => (v === 1 ? "1" : v === 0 ? "0" : "?");
+  return "έκδοση " + (codesToHex(VERSION_KEYS.commit.map(k => r[k]), 12) || "?") + " · prompt " + (codesToHex(VERSION_KEYS.prompt.map(k => r[k]), 16) || "?") +
+    " · roundNotes " + flag(r.roundNotes) + " · stageA " + flag(r.stageA) + " · coachOffer " + flag(r.coachOffer);
+}
+
 // ── Export (readable, no content) ──
 // Κ4 RECOGNITION GATE — a PATTERN becomes a USER-OWNED INSIGHT only if the person confirms it.
 //
@@ -11172,7 +11219,7 @@ IF A ΒΡΗΚΕΣ IS COMPOSED, it may draw on what THEY said about the map: whic
               <div style={{fontSize:"13px",color:"#ddd6cd",lineHeight:1.6,marginBottom:"18px",textAlign:"left"}}>
                 Γράψε ό,τι σε απασχολεί, όπως έρχεται. Μπερδεμένο είναι μια χαρά.
               </div>
-              <button onClick={()=>{setIntroChoice("direct");setSessionStarted(true);recordTelemetry("session_started");setTimeout(()=>textareaRef.current?.focus(),50);}}
+              <button onClick={()=>{setIntroChoice("direct");setSessionStarted(true);recordTelemetry("session_started");recordTelemetry("version", currentVersionFields());setTimeout(()=>textareaRef.current?.focus(),50);}}
                 style={{display:"block",width:"100%",background:"rgba(10,9,8,0.5)",border:"1px solid rgba(201,168,76,0.35)",color:"rgba(255,213,96,0.85)",fontSize:"13px",lineHeight:1.5,textAlign:"left",padding:"12px 16px",cursor:"pointer",borderRadius:"4px"}}>
                 Ξεκίνα με το πρόβλημά σου
               </button>
@@ -11313,6 +11360,7 @@ IF A ΒΡΗΚΕΣ IS COMPOSED, it may draw on what THEY said about the map: whic
         {debugMode.current && (
           <div style={{position:"fixed",bottom:"8px",right:"8px",zIndex:9999,pointerEvents:"none",background:"rgba(0,0,0,0.55)",color:"#fffaf1",fontSize:"11px",lineHeight:1.5,padding:"6px 9px",borderRadius:"4px",fontFamily:"monospace",maxWidth:"220px"}}>
             <div>turn: {turnCount.current}</div>
+            <div data-version="1">{versionText(currentVersionFields())}</div>
             {Object.keys(violationCounts.current).length === 0 ? (
               <div>καμία παραβίαση</div>
             ) : (
