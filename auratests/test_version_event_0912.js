@@ -132,8 +132,12 @@ assert('(4.7) the build does not change api/aura.js: node scripts/gen_prompt_fin
   (() => { try { cp.execSync('node scripts/gen_prompt_fingerprints.cjs --check', { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] }); return true; } catch (e) { return false; } })());
 
 // ── (5) nothing is sent, nothing else moved ───────────────────────────────────────────────────────────────────────────────────────────────────
+// UPDATED (12/12/2026, α2, John): the file now also holds the three changes of α2, the closing note (auratests/closing_drift_undo.json). They are taken out FIRST — that gives the file of 76bf479, the commit of the version event — and then the three of
+// the version event, exactly as before; the check and its value (the file of 4a5dc9c) are the same.
+const CUNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'closing_drift_undo.json'), 'utf8'));
 const UNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'version_event_undo.json'), 'utf8'));
-let OLD = raw; for (const [nw, old] of UNDO) OLD = OLD.split(nw).join(old);
+let OLD = raw; for (const [nw, old] of CUNDO) OLD = OLD.split(nw).join(old);
+for (const [nw, old] of UNDO) OLD = OLD.split(nw).join(old);
 assert('(5.1) each of the ' + UNDO.length + ' changes of this commit is in src/App.jsx exactly once, and with them taken out src/App.jsx is byte for byte the file of root-list 4a5dc9c (sha256 2a6a0507…) — nothing else changed',
   UNDO.length === 3 && UNDO.every(([nw]) => count(raw, nw) === 1) && sha(OLD) === '2a6a0507ed596f251362c141899e0cbaf49bcf8189395ce6f7f9b1c8f7cc19c4');
 { const SAME = { recordTelemetry: 'bc79a4b2654cf306', buildTesterExport: '33dde012fd3a3c4e', exportTesterData: 'd3ee9ebe10c78f7a', exportTelemetry: '6748d853759a752e', isRemoteTelemetryActive: '1bdbee7cd0b0a04b', isStageAActive: '5bfdaf475e0b30da', storedTelemetryCount: '905d5655bd54bf28' };

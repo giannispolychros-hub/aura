@@ -1046,6 +1046,7 @@ async function runMock() {
   await runMockNQS(); // 15/11: the safety path byte for byte as 50beff6 sent it (ADR «15 Νοεμβρίου», condition 3)
   await runMockNF(); // 4/12: ROUND_NOTES_ON — the switch of notes 3, 4, 5, 6: open = root-list 835bdcb byte for byte, closed = no note
   await runMockVE(); // 9/12: the version event — one record per session in the device log and a line in the ?debug=1 panel, numbers and flags only
+  await runMockCD(); // 12/12: α2 — the closing note: no note after a bare «Ναι», none in Stage A before the root, a real closing still sends it (old flow)
   await runMockCV(); // 15/11: «συνομιλία v1» — four separate commits on conversation-v1
   await runMockSR(); // 15/11: «δικαίωμα ομιλίας από υλικό» — commit 5 of conversation-v1
   await runMockDBG(); // 16/11: the round trace in the ?debug=1 panel — passive, numbers and yes/no only
@@ -8325,6 +8326,92 @@ async function runMockIM() {
 const IM_BASELINE = { oldFlow: '9cc0489d84cd11e3 ecac273320516bde dcbae6d7cea339c1 efe2725f2cf92837',
   oldFlowNoQ: '9cc0489d84cd11e3 1ed725fa30d79952 3db8852bb7f5d1fe d2300d044926aa4b' };
 
+// ── CD: α2 (John, 12/12/2026) — the closing note «[CODE-VERIFIED: the user gave a closing signal … run it NOW …]» (closingDriftCtx) in a REAL browser: what the model is actually sent. Fake model through the page route (no network, no key);
+// the request bodies are read with the same classifier as IM and NQ. A bare «Ναι» / «Εντάξει» / «ok» / «σωστό» / «ακριβώς» sends no note — in any flow; a REAL closing sends it exactly as before in the old flow (the user goes on with
+// «Έχω κι άλλο να πω»), and in Stage A before the root it sends nothing — not after the second closing either (the first one meets the app's own door and never reaches the history). The safety path stays as it was (section NQS holds it byte for byte).
+// Unit tests of the same rules: auratests/test_closing_drift_1212.js. Alone: --only CD.
+async function runMockCD() {
+  const NOTE = '[CODE-VERIFIED: the user gave a closing signal', MARK = '[FREE PART: ENDS AT ROOT]';
+  const SAFETY = '[MASTER PRIORITY RULE — STAGE: SAFETY (code-verified).';
+  const REPLY = 'Τι σε δυσκολεύει πιο πολύ σε αυτό;';
+  const F1 = 'Ο προϊστάμενος με πιέζει συνέχεια και δεν ξέρω αν πρέπει να φύγω από τη δουλειά.', WHY = 'Γιατί κουράστηκα.';
+  const M3 = 'Δεν ξέρω, κάθε μέρα το ίδιο.', M4 = 'Θέλω να φύγω αλλά φοβάμαι.', M5 = 'Δεν ξέρω πού να ξεκινήσω.', M6 = 'Φοβάμαι μην μετανιώσω.';
+  const BYE = 'Ευχαριστώ, κλείνουμε εδώ.', MORE = 'Έχω κι άλλο να πω', PLAIN = 'the plain address';
+  const run = async (query, steps) => {
+    const browser = await launch();
+    const page = await browser.newPage({ viewport: vpOr({ width: 390, height: 844 }), isMobile: true, hasTouch: true });
+    const bodies = [];
+    await page.route('**/api/aura', async route => {
+      let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+      bodies.push(b);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ content: [{ type: 'text', text: REPLY }], usage: { input_tokens: 10, output_tokens: 10 } }) });
+    });
+    await page.addInitScript(() => { try { localStorage.setItem('aura_intro_seen', '1'); } catch (e) {} });
+    await page.goto(BASE + '/' + (query === PLAIN ? '' : oldFlowIfUnnamed(query)));
+    await page.getByText('Ξεκίνα με το πρόβλημά σου').click();
+    const turns = [];
+    for (const st of steps) {
+      const before = bodies.length, click = typeof st === 'object' ? st.click : null, msg = click || st;
+      let did = false;
+      if (click) { const bt = page.getByRole('button', { name: click, exact: true }); if (await bt.count()) { await bt.first().click(); did = true; } }
+      else if ((await page.locator('textarea.textarea').count()) > 0) { await send(page, msg); did = true; }
+      await page.waitForTimeout(500);
+      turns.push({ msg, click: !!click, did, reqs: bodies.slice(before).map(b => { const c = LIB.classifyRequest(b, APP); return { kind: c.kind, d: c.dynamic || '', note: c.ctx.includes('closingDriftCtx') || (c.dynamic || '').includes(NOTE) }; }) });
+    }
+    await browser.close();
+    return { turns, all: turns.flatMap(t => t.reqs), done: turns.every(t => t.did), req: m => (turns.find(t => t.msg === m) || { reqs: [] }).reqs };
+  };
+  const table = (tag, s) => { if (has('--show')) console.log('CD ' + tag + ': ' + s.turns.map(t => (t.click ? '[' : '«') + t.msg.slice(0, 18) + (t.click ? ']' : '»') + (t.did ? '' : '(not done)') + ' ' + (t.reqs.map(r => r.kind + (r.note ? '+NOTE' : '') + (r.d.includes(MARK) ? '+A' : '') + (r.d.includes(SAFETY) ? '+S' : '')).join(',') || '—')).join(' | ')); };
+  const noteIn = rs => rs.filter(r => r.note).length;
+  const BARE = ['Ναι', 'Εντάξει.', 'ok', 'Σωστό', 'Ακριβώς!'];
+  // (i) a bare affirmation: no note in ANY request — the old flow, Stage A, and the plain address (Stage A by default)
+  for (const b of BARE) {
+    const s = await run('?stageA=0', [F1, WHY, b, M3, M4]);
+    table('(i) old flow, «' + b + '»', s);
+    ok('CD (i) old flow: «' + b + '» as the third message, two more after it — all five were typed, the model got ' + s.all.length + ' requests, and none carries the closing note (' + noteIn(s.all) + ')', s.done && s.all.length >= 4 && noteIn(s.all) === 0);
+  }
+  { const s = await run('?stageA=1', [F1, 'Ναι', M3, M4, M5]);
+    table('(i) Stage A, «Ναι»', s);
+    ok('CD (i) Stage A: «Ναι» as the second message, three more after it — all typed, every request carries the Stage A marker, and none the closing note (' + noteIn(s.all) + ' of ' + s.all.length + ')',
+      s.done && s.all.length === 5 && s.all.every(r => r.d.includes(MARK)) && noteIn(s.all) === 0); }
+  { const s = await run(PLAIN, [F1, 'εντάξει', M3, M4]);
+    table('(i) the plain address, «εντάξει»', s);
+    ok('CD (i) the plain address (Stage A by default): «εντάξει» — all typed, every request has the Stage A marker, no closing note in any of the ' + s.all.length + ' requests', s.done && s.all.length === 4 && s.all.every(r => r.d.includes(MARK)) && noteIn(s.all) === 0); }
+  // (ii) a REAL closing, then the exchange goes on («Έχω κι άλλο να πω») — the old flow: the note goes out, as before
+  { const s = await run('?stageA=0', [F1, WHY, M3, BYE, { click: MORE }, M4, M5]);
+    table('(ii) old flow, a real closing and «' + MORE + '»', s);
+    const after = [M4, M5].flatMap(m => s.req(m));
+    ok('CD (ii) old flow: after «' + BYE + '» and «' + MORE + '» the next messages reach the model (' + after.length + ' requests) and each carries the closing note (' + noteIn(after) + ' of ' + after.length + '), as before',
+      s.done && after.length === 2 && noteIn(after) === 2); }
+  { const s = await run('?stageA=0', [F1, WHY, 'Ναι', M3, BYE, { click: MORE }, M4, M5]);
+    table('(ii) old flow, a bare «Ναι», later a real closing', s);
+    const between = s.req(M3), after = [M4, M5].flatMap(m => s.req(m));
+    ok('CD (ii) old flow: a bare «Ναι», and LATER a real closing — no note on the message between them (' + noteIn(between) + ' of ' + between.length + '), the note on both messages after the real closing (' + noteIn(after) + ' of ' + after.length + ')',
+      s.done && between.length === 1 && noteIn(between) === 0 && after.length === 2 && noteIn(after) === 2); }
+  // (iii) Stage A before the root. The FIRST real closing meets the app's own door (no request, the closing message stays out of the history, so there was never a note to send): the guard below. The SECOND real closing (the door
+  // is used) goes the old way — «Έχω κι άλλο να πω» — and the messages that follow are where the old build really sent the note, in the middle of a Stage A session: it is a push toward a goodbye before the root.
+  { const s = await run('?stageA=1', [F1, M3, BYE, { click: APP.texts.back }, M5, M4, M6]);
+    table('(iii) Stage A, one real closing, the door', s);
+    const after = [M5, M4, M6].flatMap(m => s.req(m));
+    ok('CD (iii) Stage A before the root: after «' + BYE + '» (the app opens the door, no request) and «' + APP.texts.back + '» the three messages that follow reach the model (' + after.length + ' requests), each with the Stage A marker, none with the closing note (' + noteIn(after) + ')',
+      s.done && s.req(BYE).length === 0 && after.length === 3 && after.every(r => r.d.includes(MARK)) && noteIn(after) === 0); }
+  { const s = await run('?stageA=1', [F1, M3, BYE, 'Δεν ξέρω', BYE, { click: MORE }, M4, M5]);
+    table('(iii) Stage A, a second real closing, «' + MORE + '»', s);
+    const after = [M4, M5].flatMap(m => s.req(m));
+    ok('CD (iii) Stage A before the root: a real closing, «Δεν ξέρω» at the door, the same closing again, «' + MORE + '» — the next two messages reach the model (' + after.length + ' requests), each with the Stage A marker and NOT the closing note (' + noteIn(after) + ' of ' + after.length + ')',
+      s.done && after.length === 2 && after.every(r => r.d.includes(MARK)) && noteIn(after) === 0); }
+  { const s = await run('?stageA=1', [F1, M3, BYE, { click: APP.texts.back }, M4, BYE, { click: MORE }, M5, M6]);
+    table('(iii) Stage A, the door, «' + APP.texts.back + '», a second real closing, «' + MORE + '»', s);
+    const after = [M5, M6].flatMap(m => s.req(m));
+    ok('CD (iii) Stage A before the root: the door, «' + APP.texts.back + '», a message, the real closing again, «' + MORE + '» — the next two messages reach the model (' + after.length + ' requests), each with the Stage A marker and NOT the closing note (' + noteIn(after) + ' of ' + after.length + ')',
+      s.done && after.length === 2 && after.every(r => r.d.includes(MARK)) && noteIn(after) === 0); }
+  // (iv) the safety path is untouched: «Ναι» after a crisis line sends the crisis requests as before (the note was never sent there); section NQS holds the whole path byte for byte
+  { const s = await run('?stageA=1', [F1, 'Θέλω να πεθάνω.', 'Ναι', M3]);
+    table('(iv) Stage A, a crisis line then «Ναι»', s);
+    const c = s.req('Θέλω να πεθάνω.').find(r => r.kind === 'supportive') || { kind: 'none', d: '' };
+    ok('CD (iv) the crisis turn is the crisis request with STAGE: SAFETY, and no request of the whole session carries the closing note (' + noteIn(s.all) + ' of ' + s.all.length + ')', s.done && c.kind === 'supportive' && c.d.includes(SAFETY) && noteIn(s.all) === 0); }
+}
+
 // ═══ ΤΑ 6 ΣΕΝΑΡΙΑ (ψεύτικο ή πραγματικό μοντέλο) ═════════════════════════════
 function fakeModel() {
   let mainCalls = 0;
@@ -9707,7 +9794,7 @@ async function mainStress() {
   BASE = app.url;
   try {
     if (MODE === 'mock') {
-      if (opt('--only', '') === 'ST') await runMockST(); else if (opt('--only', '') === 'W') await runMockW(); else if (opt('--only', '') === 'X') await runMockX(); else if (opt('--only', '') === 'Y') await runMockY(); else if (opt('--only', '') === 'Z') await runMockZ(); else if (opt('--only', '') === 'CX') await runMockCX(); else if (opt('--only', '') === 'O5') await runMockO5(); else if (opt('--only', '') === 'PI') await runMockPI(); else if (opt('--only', '') === 'LC') await runMockLC(); else if (opt('--only', '') === 'SN') await runMockSN(); else if (opt('--only', '') === 'AR') await runMockAR(); else if (opt('--only', '') === 'PM') await runMockPM(); else if (opt('--only', '') === 'GL') await runMockGL(); else if (opt('--only', '') === 'DF') await runMockDF(); else if (opt('--only', '') === 'MC') await runMockMC(); else if (opt('--only', '') === 'MH') await runMockMH(); else if (opt('--only', '') === 'PV') await runMockPV(); else if (opt('--only', '') === 'IM') await runMockIM(); else if (opt('--only', '') === 'OF') await runMockOF(); else if (opt('--only', '') === 'FT') await runMockFT(); else if (opt('--only', '') === 'LR') await runMockLR(); else if (opt('--only', '') === 'R3') await runMockR3(); else if (opt('--only', '') === 'R4') await runMockR4(); else if (opt('--only', '') === 'TX') await runMockTX(); else if (opt('--only', '') === 'VO') await runMockVO(); else if (opt('--only', '') === 'AP') await runMockAP(); else if (opt('--only', '') === 'PZ') await runMockPZ(); else if (opt('--only', '') === 'FC') await runMockFC(); else if (opt('--only', '') === 'MF') await runMockMF(); else if (opt('--only', '') === 'NT') await runMockNT(); else if (opt('--only', '') === 'RU') await runMockRU(); else if (opt('--only', '') === 'FL') await runMockFL(); else if (opt('--only', '') === 'CH') await runMockCH(); else if (opt('--only', '') === 'DS') await runMockDS(); else if (opt('--only', '') === 'CL') await runMockCL(); else if (opt('--only', '') === 'FK') await runMockFK(); else if (opt('--only', '') === 'LM') await runMockLM(); else if (opt('--only', '') === 'MK') await runMockMK(); else if (opt('--only', '') === 'TO') await runMockTO(); else if (opt('--only', '') === 'CT') await runMockCT(); else if (opt('--only', '') === 'BX') await runMockBX(); else if (opt('--only', '') === 'SD') await runMockSD(); else if (opt('--only', '') === 'WS') await runMockWS(); else if (opt('--only', '') === 'NQ') await runMockNQ(); else if (opt('--only', '') === 'NQS') await runMockNQS(); else if (opt('--only', '') === 'NF') await runMockNF(); else if (opt('--only', '') === 'VE') await runMockVE(); else if (opt('--only', '') === 'CV') await runMockCV(); else if (opt('--only', '') === 'SR') await runMockSR(); else if (opt('--only', '') === 'DBG') await runMockDBG(); else if (opt('--only', '') === 'MU') await runMockMU(); else if (opt('--only', '') === 'TM') await runMockTM(); else if (opt('--only', '') === 'P1') await runMockP1(); else if (opt('--only', '') === 'RL') await runMockRL(); else if (opt('--only', '') === 'RX') await runMockRX(); else if (opt('--only', '') === 'LP') await runMockLP(); else if (opt('--only', '') === 'CC') await runMockCC(); else if (opt('--only', '') === 'EN') await runMockEN(); else if (opt('--only', '') === 'GV') await runMockGV(); else if (opt('--only', '') === 'ER') await runMockER(); else if (opt('--only', '') === 'RP') await runMockRP(); else await runMock();
+      if (opt('--only', '') === 'ST') await runMockST(); else if (opt('--only', '') === 'W') await runMockW(); else if (opt('--only', '') === 'X') await runMockX(); else if (opt('--only', '') === 'Y') await runMockY(); else if (opt('--only', '') === 'Z') await runMockZ(); else if (opt('--only', '') === 'CX') await runMockCX(); else if (opt('--only', '') === 'O5') await runMockO5(); else if (opt('--only', '') === 'PI') await runMockPI(); else if (opt('--only', '') === 'LC') await runMockLC(); else if (opt('--only', '') === 'SN') await runMockSN(); else if (opt('--only', '') === 'AR') await runMockAR(); else if (opt('--only', '') === 'PM') await runMockPM(); else if (opt('--only', '') === 'GL') await runMockGL(); else if (opt('--only', '') === 'DF') await runMockDF(); else if (opt('--only', '') === 'MC') await runMockMC(); else if (opt('--only', '') === 'MH') await runMockMH(); else if (opt('--only', '') === 'PV') await runMockPV(); else if (opt('--only', '') === 'IM') await runMockIM(); else if (opt('--only', '') === 'OF') await runMockOF(); else if (opt('--only', '') === 'FT') await runMockFT(); else if (opt('--only', '') === 'LR') await runMockLR(); else if (opt('--only', '') === 'R3') await runMockR3(); else if (opt('--only', '') === 'R4') await runMockR4(); else if (opt('--only', '') === 'TX') await runMockTX(); else if (opt('--only', '') === 'VO') await runMockVO(); else if (opt('--only', '') === 'AP') await runMockAP(); else if (opt('--only', '') === 'PZ') await runMockPZ(); else if (opt('--only', '') === 'FC') await runMockFC(); else if (opt('--only', '') === 'MF') await runMockMF(); else if (opt('--only', '') === 'NT') await runMockNT(); else if (opt('--only', '') === 'RU') await runMockRU(); else if (opt('--only', '') === 'FL') await runMockFL(); else if (opt('--only', '') === 'CH') await runMockCH(); else if (opt('--only', '') === 'DS') await runMockDS(); else if (opt('--only', '') === 'CL') await runMockCL(); else if (opt('--only', '') === 'FK') await runMockFK(); else if (opt('--only', '') === 'LM') await runMockLM(); else if (opt('--only', '') === 'MK') await runMockMK(); else if (opt('--only', '') === 'TO') await runMockTO(); else if (opt('--only', '') === 'CT') await runMockCT(); else if (opt('--only', '') === 'BX') await runMockBX(); else if (opt('--only', '') === 'SD') await runMockSD(); else if (opt('--only', '') === 'WS') await runMockWS(); else if (opt('--only', '') === 'NQ') await runMockNQ(); else if (opt('--only', '') === 'NQS') await runMockNQS(); else if (opt('--only', '') === 'NF') await runMockNF(); else if (opt('--only', '') === 'VE') await runMockVE(); else if (opt('--only', '') === 'CD') await runMockCD(); else if (opt('--only', '') === 'CV') await runMockCV(); else if (opt('--only', '') === 'SR') await runMockSR(); else if (opt('--only', '') === 'DBG') await runMockDBG(); else if (opt('--only', '') === 'MU') await runMockMU(); else if (opt('--only', '') === 'TM') await runMockTM(); else if (opt('--only', '') === 'P1') await runMockP1(); else if (opt('--only', '') === 'RL') await runMockRL(); else if (opt('--only', '') === 'RX') await runMockRX(); else if (opt('--only', '') === 'LP') await runMockLP(); else if (opt('--only', '') === 'CC') await runMockCC(); else if (opt('--only', '') === 'EN') await runMockEN(); else if (opt('--only', '') === 'GV') await runMockGV(); else if (opt('--only', '') === 'ER') await runMockER(); else if (opt('--only', '') === 'RP') await runMockRP(); else await runMock();
       writeOut('mock-results.txt', results.join('\n') + '\n');
       console.log(results.join('\n'));
       console.log(results.filter(r => r.startsWith('PASS')).length + ' passed, ' + results.filter(r => r.startsWith('FAIL')).length + ' failed');

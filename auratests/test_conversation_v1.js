@@ -274,6 +274,9 @@ assert('(3.7) the collision logger and the families are not told about it (it ad
   // UPDATED (9/12/2026, the VERSION EVENT, John): the data file holds three more entries at its end (50 now) — the record of the version of a build: the block of functions before the export comment, the one call
   // recordTelemetry("version", …) after «session_started», and the one line of the ?debug=1 panel (new → old: a pure addition; the same three as auratests/version_event_undo.json, proved by auratests/test_version_event_0912.js (5.1)).
   // The old entries are untouched; the check and its value are the same: with all of them taken out src/App.jsx is release-candidate e4b2ae6, byte for byte (sha256 1860c046…).
+  // UPDATED (12/12/2026, α2, John): the data file holds three more entries at its end (53 now) — the closing note of closingDriftCtx: the block of two small functions before the First-WHY comment, the one guard in closingDriftCtx
+  // after the road-question guard, and the index-finder with the bare-affirmation exclusion (new → old: the two functions are a pure addition; the same three as auratests/closing_drift_undo.json, proved by auratests/test_closing_drift_1212.js (5.1)).
+  // The old entries are untouched; the check and its value are the same: with all of them taken out src/App.jsx is release-candidate e4b2ae6, byte for byte (sha256 1860c046…).
   const UNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'conversation_v1_undo.json'), 'utf8'));
   const present = UNDO.filter(([nw]) => raw.split(nw).length === 2).length;
   let back = raw; for (const [nw, old] of UNDO) back = back.split(nw).join(old);

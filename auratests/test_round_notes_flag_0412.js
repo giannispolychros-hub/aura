@@ -26,10 +26,13 @@ const load = n => { try { return new Function(fnOf(raw, n) + '\nreturn ' + n + '
 
 // the file of root-list 835bdcb, rebuilt from this one: the six changes of this commit taken out
 // UPDATED (9/12/2026, the VERSION EVENT): the file now also holds the three changes of the version event (auratests/version_event_undo.json). They are taken out FIRST — that gives the file of 4a5dc9c, this switch's commit — and then the six, exactly as before.
+// UPDATED (12/12/2026, α2, John): and the three changes of α2, the closing note (auratests/closing_drift_undo.json), come off before those — the newest first; the file the check reaches is the same.
+const CUNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'closing_drift_undo.json'), 'utf8'));
 const VUNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'version_event_undo.json'), 'utf8'));
 const UNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'round_notes_flag_undo.json'), 'utf8'));
 const present = UNDO.filter(([nw]) => count(raw, nw) === 1).length;
-let OLD = raw; for (const [nw, old] of VUNDO) OLD = OLD.split(nw).join(old);
+let OLD = raw; for (const [nw, old] of CUNDO) OLD = OLD.split(nw).join(old);
+for (const [nw, old] of VUNDO) OLD = OLD.split(nw).join(old);
 for (const [nw, old] of UNDO) OLD = OLD.split(nw).join(old);
 const OLD_APP_SHA = 'c60a021eaf782aebcba75736b688cbcb8195b117d2a0765c5652290c3a4360d0';
 

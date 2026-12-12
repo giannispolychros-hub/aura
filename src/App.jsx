@@ -1487,6 +1487,20 @@ function informationModeNoteDue(active, safetyPath, stageAPreRoot) {
 function stageAPreRootNotesHeld(stageAActive, rootConfirmed, safetyPath) {
   return stageAActive === true && rootConfirmed !== true && safetyPath !== true;
 }
+// (John, 12/12/2026, α2) — the note [CODE-VERIFIED: the user gave a closing signal … If the closing sequence has not run yet, run it NOW …] (closingDriftCtx, in generateResponse) had two faults in a real session (build 76bf479,
+// 18 rounds, no round notes): a bare «Ναι» — the user ANSWERING a question — counted as a closing signal and the note went to the model in seven rounds in a row; and in Stage A, before the root, that note is a push toward a goodbye
+// that the free part does not make (the user can always leave: Constitution §2). Two small pure functions, read ONLY by closingDriftCtx. matchesClosingWord, endsWithClosingSignal, declaresClosing and every other reader of them are NOT
+// touched — the termination logic and the safety code still read a lone «ναι» as they always did. auratests/test_closing_drift_1212.js; browser: section CD.
+// A bare affirmation: the WHOLE message is nothing but ναι / εντάξει / ok / σωστό / ακριβώς (accents, case, repeated letters and punctuation do not matter) — «Ναι, ευχαριστώ.», «Εντάξει, τα λέμε.», «Ναι, τέλος.» are not bare. «Κατάλαβα» is not on the list.
+function isBareAffirmation(text) {
+  const words = String(text == null ? "" : text).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/([a-zα-ω])\1+/g, "$1").replace(/ς/g, "σ").replace(/[^a-zα-ω0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.every(w => w === "ναι" || w === "ενταξει" || w === "οκ" || w === "ok" || w === "σωστο" || w === "ακριβωσ");
+}
+// Stage A before the root: the closing note is not sent (the same condition as for the INFORMATION MODE note). The old flow, and Stage A after the root, send it as before.
+function closingNoteHeldBeforeRoot(stageAActive, rootConfirmed) {
+  return stageAActive === true && rootConfirmed !== true;
+}
 // ADR «19 Οκτωβρίου (δ)», 5 (John): with the switch open the app does not ask First-WHY (ADR «17 Οκτωβρίου (δ)»), but the fixed prompt
 // still says ENTRY — FIRST-WHY PROTOCOL. On the session's first reply only — never on a crisis turn, never with the switch closed — one
 // note says so; the fixed prompt is untouched.
@@ -8757,12 +8771,15 @@ A line missing above means only that one pattern was not matched — the absence
         // instructions in one prompt is the collision this repo has already paid for once. Scoped
         // strictly to this condition — nothing changes when no road question is pending.
         if (roadQuestionState.current) return '';
+        // (John, 12/12/2026, α2): in Stage A before a confirmed root the note is not sent — «run the closing sequence NOW» is a push toward a goodbye, and the free part does not push (the user can always leave; Constitution §2)
+        if (closingNoteHeldBeforeRoot(stageAActive.current, stageARef.current.stats.rootConfirmed === 1)) return '';
         const userMsgs = msgs.filter(m => m.role === "user");
         if (userMsgs.length < 2) return '';
         // declaresClosing ADDED (2026-09-26): same soft-advisory risk class as the sites already
         // wired below — a false positive here only affects the TIMING of a reminder about not
         // reciprocating farewells, never a forced reply.
-        const idx = userMsgs.findIndex((m, i) => !isOpeningGreeting(m.content, userMsgs.slice(0, i).map(x => String(x.content || ""))) &&
+        // (John, 12/12/2026, α2): a bare «Ναι» / «Εντάξει» / «ok» / «σωστό» / «ακριβώς» is an answer, not a goodbye — it is not a closing signal HERE; the other detectors, and every other reader of them, are as they were
+        const idx = userMsgs.findIndex((m, i) => !isOpeningGreeting(m.content, userMsgs.slice(0, i).map(x => String(x.content || ""))) && !isBareAffirmation(m.content) &&
           (matchesClosingWord(m.content) || endsWithClosingSignal(m.content) || declaresClosing(m.content)));
         if (idx < 0 || idx === userMsgs.length - 1) return '';
         return `\n[CODE-VERIFIED: the user gave a closing signal ${userMsgs.length - 1 - idx} message(s) ago and the exchange is still going. Do not reciprocate farewells, emoji, or pleasantries — that is what extended this. If the closing sequence has not run yet, run it NOW, in this reply. If it has already run, end here with nothing further: no summary, no anchor question, no second closing. Starting a fresh closing sequence after farewells have already been exchanged reads as not having noticed the conversation ended.]\n`;
