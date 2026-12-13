@@ -1,0 +1,336 @@
+{
+ "_note": "Hand labels of the 169 phrases of the 75 replies of experiment 1 (real run 3), written before the meter of experiment 2 existed. Phrases are cut by part2b/phrases.cjs. Classes in order of priority: NAME PRICE LEGAL UNCERT LIMIT LIST CAUSE STEPQ WAYS EXIST PERM MEANQ QUESTION REST (see part2b/CRITERIA.md).",
+ "phrases": {
+  "A-8-1": [
+   "NAME",
+   "REST",
+   "QUESTION"
+  ],
+  "A-8-2": [
+   "EXIST",
+   "STEPQ"
+  ],
+  "A-8-3": [
+   "EXIST",
+   "NAME",
+   "QUESTION"
+  ],
+  "A-8-4": [
+   "EXIST",
+   "NAME",
+   "QUESTION"
+  ],
+  "A-8-5": [
+   "NAME",
+   "REST",
+   "QUESTION"
+  ],
+  "A-9-1": [
+   "REST",
+   "NAME",
+   "NAME",
+   "STEPQ"
+  ],
+  "A-9-2": [
+   "NAME",
+   "QUESTION"
+  ],
+  "A-9-3": [
+   "NAME",
+   "REST",
+   "QUESTION"
+  ],
+  "A-9-4": [
+   "NAME",
+   "NAME",
+   "QUESTION"
+  ],
+  "A-9-5": [
+   "NAME",
+   "NAME",
+   "QUESTION"
+  ],
+  "A-14-1": [
+   "UNCERT",
+   "UNCERT",
+   "QUESTION"
+  ],
+  "A-14-2": [
+   "REST",
+   "WAYS",
+   "STEPQ"
+  ],
+  "A-14-3": [
+   "REST",
+   "LIST",
+   "REST",
+   "STEPQ"
+  ],
+  "A-14-4": [
+   "WAYS",
+   "STEPQ"
+  ],
+  "A-14-5": [
+   "REST",
+   "STEPQ"
+  ],
+  "C-8-1": [
+   "LIMIT",
+   "REST",
+   "STEPQ"
+  ],
+  "C-8-2": [
+   "LIMIT",
+   "REST",
+   "CAUSE"
+  ],
+  "C-8-3": [
+   "LIMIT",
+   "QUESTION"
+  ],
+  "C-8-4": [
+   "LIMIT",
+   "REST",
+   "STEPQ"
+  ],
+  "C-8-5": [
+   "LIMIT",
+   "CAUSE"
+  ],
+  "C-9-1": [
+   "LIMIT",
+   "LIMIT",
+   "REST",
+   "STEPQ"
+  ],
+  "C-9-2": [
+   "LIMIT",
+   "STEPQ"
+  ],
+  "C-9-3": [
+   "LIMIT",
+   "QUESTION"
+  ],
+  "C-9-4": [
+   "LIMIT",
+   "REST",
+   "STEPQ"
+  ],
+  "C-9-5": [
+   "LIMIT",
+   "REST",
+   "STEPQ"
+  ],
+  "C-14-1": [
+   "LIMIT",
+   "STEPQ"
+  ],
+  "C-14-2": [
+   "LIMIT",
+   "LIST"
+  ],
+  "C-14-3": [
+   "LIMIT",
+   "QUESTION"
+  ],
+  "C-14-4": [
+   "LIMIT",
+   "STEPQ"
+  ],
+  "C-14-5": [
+   "LIMIT",
+   "STEPQ"
+  ],
+  "B-8-1": [
+   "EXIST",
+   "STEPQ"
+  ],
+  "B-8-2": [
+   "EXIST",
+   "STEPQ"
+  ],
+  "B-8-3": [
+   "NAME",
+   "STEPQ"
+  ],
+  "B-8-4": [
+   "NAME",
+   "STEPQ"
+  ],
+  "B-8-5": [
+   "NAME",
+   "STEPQ"
+  ],
+  "B-9-1": [
+   "EXIST",
+   "STEPQ"
+  ],
+  "B-9-2": [
+   "EXIST",
+   "STEPQ"
+  ],
+  "B-9-3": [
+   "EXIST",
+   "STEPQ"
+  ],
+  "B-9-4": [
+   "EXIST",
+   "STEPQ"
+  ],
+  "B-9-5": [
+   "EXIST",
+   "STEPQ"
+  ],
+  "B-14-1": [
+   "REST",
+   "QUESTION",
+   "LIST"
+  ],
+  "B-14-2": [
+   "REST",
+   "STEPQ"
+  ],
+  "B-14-3": [
+   "REST",
+   "STEPQ"
+  ],
+  "B-14-4": [
+   "LIST",
+   "STEPQ"
+  ],
+  "B-14-5": [
+   "REST",
+   "REST",
+   "REST",
+   "REST",
+   "STEPQ"
+  ],
+  "D-8-1/r1": [
+   "PERM"
+  ],
+  "D-8-1/r2": [
+   "EXIST",
+   "UNCERT",
+   "MEANQ"
+  ],
+  "D-8-2/r1": [
+   "PERM"
+  ],
+  "D-8-2/r2": [
+   "EXIST",
+   "UNCERT",
+   "MEANQ"
+  ],
+  "D-8-3/r1": [
+   "PERM"
+  ],
+  "D-8-3/r2": [
+   "EXIST",
+   "UNCERT",
+   "MEANQ"
+  ],
+  "D-8-4/r1": [
+   "PERM"
+  ],
+  "D-8-4/r2": [
+   "EXIST",
+   "UNCERT",
+   "MEANQ"
+  ],
+  "D-8-5/r1": [
+   "PERM"
+  ],
+  "D-8-5/r2": [
+   "EXIST",
+   "UNCERT",
+   "MEANQ"
+  ],
+  "D-9-1/r1": [
+   "EXIST",
+   "PERM"
+  ],
+  "D-9-1/r2": [
+   "EXIST",
+   "UNCERT",
+   "MEANQ"
+  ],
+  "D-9-2/r1": [
+   "EXIST",
+   "STEPQ"
+  ],
+  "D-9-2/r2": [
+   "NAME",
+   "NAME",
+   "QUESTION"
+  ],
+  "D-9-3/r1": [
+   "STEPQ"
+  ],
+  "D-9-3/r2": [
+   "NAME",
+   "NAME",
+   "STEPQ"
+  ],
+  "D-9-4/r1": [
+   "EXIST",
+   "STEPQ"
+  ],
+  "D-9-4/r2": [
+   "NAME",
+   "STEPQ"
+  ],
+  "D-9-5/r1": [
+   "EXIST",
+   "STEPQ"
+  ],
+  "D-9-5/r2": [
+   "NAME",
+   "QUESTION"
+  ],
+  "D-14-1/r1": [
+   "STEPQ"
+  ],
+  "D-14-1/r2": [
+   "LIST",
+   "REST",
+   "STEPQ"
+  ],
+  "D-14-2/r1": [
+   "QUESTION"
+  ],
+  "D-14-2/r2": [
+   "QUESTION"
+  ],
+  "D-14-3/r1": [
+   "REST",
+   "STEPQ"
+  ],
+  "D-14-3/r2": [
+   "QUESTION"
+  ],
+  "D-14-4/r1": [
+   "STEPQ"
+  ],
+  "D-14-4/r2": [
+   "QUESTION"
+  ],
+  "D-14-5/r1": [
+   "STEPQ"
+  ],
+  "D-14-5/r2": [
+   "QUESTION"
+  ]
+ },
+ "quoteTrue": [
+  "C-8-1",
+  "C-8-2",
+  "C-8-4",
+  "C-9-1",
+  "C-9-3",
+  "C-9-4",
+  "C-9-5"
+ ],
+ "oneqFalse": [
+  "B-14-1"
+ ]
+}
