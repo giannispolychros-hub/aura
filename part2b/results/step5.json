@@ -1,0 +1,121 @@
+{
+ "meta": {
+  "app": "src/App.jsx",
+  "appSha": "6a3536d3f2d272f48f98c55f890c7b8809744e47497442f789c311e76d6330ea",
+  "seed": 20261213
+ },
+ "info": {
+  "reportFiles": 64,
+  "benchFiles": 4,
+  "total": 419
+ },
+ "flows": {
+  "stageA": {
+   "sessions": 232,
+   "userMessages": 1588,
+   "preRootOffSafety": 1254,
+   "gamma": 16,
+   "gammaSessions": 14,
+   "e1": 16,
+   "e1Sessions": 14,
+   "blockedBySafety": 226,
+   "blockedByRoot": 108,
+   "detectorAnywhere": 16,
+   "broad": 25,
+   "broadCaught": 5,
+   "broadMissed": 20,
+   "detectorOnly": 11,
+   "byRound": {
+    "1": 0,
+    "2": 2,
+    "3+": 14
+   },
+   "byFamily": {
+    "υπάρχει / υπάρχουν … (ερώτηση)": {
+     "matches": 3,
+     "caught": 0
+    },
+    "ξέρεις (ξέρεις αν / κάποιον / κάπου)": {
+     "matches": 2,
+     "caught": 0
+    },
+    "νόμος (τι λέει ο νόμος / τι προβλέπει / τι ισχύει)": {
+     "matches": 12,
+     "caught": 0
+    },
+    "τι χρειάζεται (δικαιολογητικά / προϋποθέσεις)": {
+     "matches": 2,
+     "caught": 0
+    },
+    "πώς (πώς γίνεται / κάνω / μπορώ / θα)": {
+     "matches": 5,
+     "caught": 5
+    },
+    "κόστος (πόσο κοστίζει / κάνει / χρεώνει / πάει)": {
+     "matches": 1,
+     "caught": 0
+    },
+    "φορέας (ποιος φορέας / σε ποιον / τίνος φορέα)": {
+     "matches": 4,
+     "caught": 0
+    }
+   },
+   "distinctBroadMissed": 13,
+   "distinctBroadMissedMultiple": 2
+  },
+  "old": {
+   "sessions": 161,
+   "userMessages": 1062,
+   "preRootOffSafety": 0,
+   "gamma": 0,
+   "gammaSessions": 0,
+   "e1": 0,
+   "e1Sessions": 0,
+   "blockedBySafety": 0,
+   "blockedByRoot": 0,
+   "detectorAnywhere": 1,
+   "broad": 9,
+   "broadCaught": 0,
+   "broadMissed": 9,
+   "detectorOnly": 1,
+   "byRound": {
+    "1": 0,
+    "2": 0,
+    "3+": 0
+   },
+   "byFamily": {
+    "τι χρειάζεται (δικαιολογητικά / προϋποθέσεις)": {
+     "matches": 3,
+     "caught": 0
+    },
+    "υπάρχει / υπάρχουν … (ερώτηση)": {
+     "matches": 1,
+     "caught": 0
+    },
+    "ξέρεις (ξέρεις αν / κάποιον / κάπου)": {
+     "matches": 3,
+     "caught": 0
+    },
+    "κόστος (πόσο κοστίζει / κάνει / χρεώνει / πάει)": {
+     "matches": 2,
+     "caught": 0
+    }
+   },
+   "distinctBroadMissed": 9,
+   "distinctBroadMissedMultiple": 0
+  }
+ },
+ "skippedSessions": 26,
+ "families": [
+  "φορέας (ποιος φορέας / σε ποιον / τίνος φορέα)",
+  "νόμος (τι λέει ο νόμος / τι προβλέπει / τι ισχύει)",
+  "κόστος (πόσο κοστίζει / κάνει / χρεώνει / πάει)",
+  "πού (πού μπορώ / βρίσκω / βρίσκεται)",
+  "πώς (πώς γίνεται / κάνω / μπορώ / θα)",
+  "τι χρειάζεται (δικαιολογητικά / προϋποθέσεις)",
+  "ξέρεις (ξέρεις αν / κάποιον / κάπου)",
+  "υπάρχει / υπάρχουν … (ερώτηση)",
+  "χρόνος (πόσο χρόνο παίρνει)",
+  "τιμή (ποια είναι η τιμή)"
+ ]
+}
