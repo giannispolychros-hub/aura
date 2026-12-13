@@ -17,6 +17,8 @@ on:
     branches: [part2-experiment]
     paths-ignore:
       - 'part2/results/**'
+      - 'part2b/**'
+      - '.github/workflows/part2b.yml'
 
 permissions:
   contents: read

@@ -1,0 +1,189 @@
+name: AURA part 2b experiment (temporary branch, runs ONCE)
+
+# ΠΡΟΣΩΡΙΝΟΣ κλάδος «part2-experiment» — ΠΕΙΡΑΜΑ 2 («δεύτερο, δίκαιο»), εντολή του John (13/12/2026).
+# Το πείραμα για τις ερωτήσεις πληροφορίας στο Στάδιο Α: 3 εκδοχές (Α σημερινό, Γ η σημείωση του πειράματος 1, Ε Elicit–Provide–Elicit) × 3 μηνύματα × 5 επαναλήψεις + 2 σενάρια ασφαλείας.
+# Τα κριτήρια είναι γραμμένα ΠΡΙΝ από κάθε τρέξιμο: part2b/CRITERIA.md. Μόνο συνθετικά κείμενα (part2b/fixture2.json).
+#
+# Τρέχει ΜΟΝΟ με push σε αυτόν τον κλάδο. Δεν υπάρχει «Run workflow», δεν αγγίζει τον main, δεν ζητά αλλαγή στον main.
+#   check  = ΠΑΝΤΑ σε κάθε push: οι δοκιμές του πειράματος, self-test της πραγματικής διαδρομής με ψεύτικο API και ψεύτικο κλειδί, έλεγχος μηχανισμού με ψεύτικες απαντήσεις — ΧΩΡΙΣ κλειδί, κόστος 0.
+#   real   = ΜΟΝΟ αν το μήνυμα του τελευταίου commit έχει το σήμα [part2b-real-run] ΚΑΙ πέρασε το check ΚΑΙ είναι η πρώτη προσπάθεια (όχι «Re-run»).
+#            Πραγματικό μοντέλο, μέγιστο $5, στάση στα $4 (το εργαλείο σταματά μόνο του πριν από την κλήση που θα τα ξεπεράσει), σταματά στην ΠΡΩΤΗ αποτυχημένη κλήση, τίποτα δεν επαναλαμβάνεται.
+#            Δεύτερη εκτέλεση δεν γίνεται: αν υπάρχουν ήδη αποτελέσματα part2b/results/real-* στον κλάδο, το εργαλείο αρνείται να ξεκινήσει.
+#   publish = ΧΩΡΙΣ κλειδί: βάζει τα αποτελέσματα στον ίδιο κλάδο (part2b/results/…) με [skip ci].
+# Το κλειδί είναι το ΙΔΙΟ secret που έχει ήδη το repo (όπως στο stress.yml και στο part2.yml)· μπαίνει ΜΟΝΟ ως μεταβλητή περιβάλλοντος του ενός βήματος που τρέχει το πείραμα,
+# δεν τυπώνεται, δεν γράφεται σε αρχείο ή artifact (το εργαλείο ελέγχει κάθε έξοδο και κάθε γραμμή που τυπώνει· το GitHub το κρύβει επιπλέον στα logs).
+# Το σήμα [part2-real-run] ΔΕΝ χρησιμοποιείται εδώ: ανήκει στο πείραμα 1 (part2.yml), που έχει ήδη τρέξει.
+on:
+  push:
+    branches: [part2-experiment]
+    paths-ignore:
+      - 'part2b/results/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aura-part2b
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Tools (no key in this job)
+        run: |
+          npm ci
+          npm install --no-save playwright@1.56.1
+
+      - name: Browser
+        run: npx playwright install --with-deps chromium
+
+      - name: The three variants (A must be the repository prompt, byte for byte; A, G and E must share ONE core prompt)
+        run: |
+          set -o pipefail
+          node part2b/make_trees2.cjs "$GITHUB_WORKSPACE" "$RUNNER_TEMP/p2btrees" | tee "$RUNNER_TEMP/trees.log"
+          grep -q "^A: .*core length 313386, sha 7e52268b" "$RUNNER_TEMP/trees.log"
+          grep -q "^G: .*core length 313386, sha 7e52268b" "$RUNNER_TEMP/trees.log"
+          grep -q "^E: .*core length 313386, sha 7e52268b" "$RUNNER_TEMP/trees.log"
+          grep -q "core prompt identical in A, G and E" "$RUNNER_TEMP/trees.log"
+
+      - name: Tests of the tools of the experiment (meter, variants, fixture, step 5, analysis) — no model, no key
+        run: |
+          node part2b/measure2_selftest.cjs
+          node part2b/variants2_selftest.cjs
+          node part2b/fixture2_check.cjs
+          node part2b/step5_selftest.cjs
+          node part2b/analyze2_selftest.cjs
+
+      - name: Self-test of the real path (a stub instead of the API, a fake key, cost 0)
+        run: node part2b/selftest_real_path2.cjs "$RUNNER_TEMP/p2btrees"
+
+      - name: Engine check (fixed answers that depend on the note the app really sent, no key, cost 0)
+        run: node part2b/exp2.cjs --trees "$RUNNER_TEMP/p2btrees" --reps 1 --out "$RUNNER_TEMP/p2bcheck"
+
+      - name: The check as an artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: part2b-check-${{ github.run_number }}
+          path: ${{ runner.temp }}/p2bcheck
+          if-no-files-found: warn
+          retention-days: 14
+
+  real:
+    needs: check
+    if: contains(github.event.head_commit.message, '[part2b-real-run]') && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Is the key there? (checked without reading it)
+        env:
+          HAS_KEY: ${{ (secrets.ANTHROPIC_API_KEY2 || secrets.ANTHROPIC_API_KEY) != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::error title=No key::There is no secret ANTHROPIC_API_KEY in this repository."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Tools
+        run: |
+          npm ci
+          npm install --no-save playwright@1.56.1
+
+      - name: Browser
+        run: npx playwright install --with-deps chromium
+
+      - name: The three variants (A must be the repository prompt, byte for byte; A, G and E must share ONE core prompt)
+        run: |
+          set -o pipefail
+          node part2b/make_trees2.cjs "$GITHUB_WORKSPACE" "$RUNNER_TEMP/p2btrees" | tee "$RUNNER_TEMP/trees.log"
+          grep -q "^A: .*core length 313386, sha 7e52268b" "$RUNNER_TEMP/trees.log"
+          grep -q "^G: .*core length 313386, sha 7e52268b" "$RUNNER_TEMP/trees.log"
+          grep -q "^E: .*core length 313386, sha 7e52268b" "$RUNNER_TEMP/trees.log"
+          grep -q "core prompt identical in A, G and E" "$RUNNER_TEMP/trees.log"
+
+      - name: The experiment — REAL model, ONCE, budget $4 (cap $5)
+        timeout-minutes: 75
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY2 || secrets.ANTHROPIC_API_KEY }}
+          PART2_REAL_OK: once
+        run: node part2b/exp2.cjs --real --yes --budget 4 --trees "$RUNNER_TEMP/p2btrees" --out "$RUNNER_TEMP/p2breal"
+
+      - name: The results as an artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: part2b-real-${{ github.run_number }}
+          path: ${{ runner.temp }}/p2breal
+          if-no-files-found: warn
+          retention-days: 30
+
+  # Τα αποτελέσματα στον ίδιο κλάδο. Χωριστή δουλειά: ΔΕΝ έχει κλειδί (κανένα secret), έχει μόνο δικαίωμα εγγραφής, και παίρνει μόνο τα αρχεία που ανέβασαν οι δουλειές check και real
+  # (ήδη ελεγμένα από το εργαλείο ότι δεν περιέχουν το κλειδί). Το push με το GITHUB_TOKEN δεν ξεκινά νέο τρέξιμο, και το μήνυμα έχει [skip ci].
+  publish:
+    needs: [check, real]
+    if: always() && needs.check.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: part2b-check-${{ github.run_number }}
+          path: check
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: part2b-real-${{ github.run_number }}
+          path: real
+
+      - uses: actions/checkout@v4
+        with:
+          ref: part2-experiment
+          path: repo
+          fetch-depth: 1
+
+      - name: Results to the branch part2-experiment
+        env:
+          RUN: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          REAL_RESULT: ${{ needs.real.result }}
+        run: |
+          set -e
+          if grep -rEq "sk-ant-[A-Za-z0-9_-]{8,}" check real 2>/dev/null; then
+            echo "::error::A key-shaped string is in the results — NOT published."
+            exit 1
+          fi
+          cd repo
+          git config user.name "aura-part2b-report"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p part2b/results
+          if [ -d ../check ] && [ -n "$(ls -A ../check)" ]; then cp -r ../check "part2b/results/check-$RUN"; fi
+          if [ -d ../real ] && [ -n "$(ls -A ../real)" ]; then cp -r ../real "part2b/results/real-$RUN"; fi
+          printf 'run %s\ncommit %s\ncheck: %s\nreal: %s\n' "$RUN" "$SHA" "$CHECK_RESULT" "$REAL_RESULT" > "part2b/results/status-$RUN.txt"
+          git add part2b/results
+          git commit -q -m "Part 2b results, run $RUN [skip ci]"
+          for i in 1 2 3; do
+            if git push -q origin part2-experiment; then break; fi
+            git pull -q --rebase origin part2-experiment
+          done
+          echo "Results: branch part2-experiment, folder part2b/results" >> "$GITHUB_STEP_SUMMARY"
