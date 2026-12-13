@@ -132,8 +132,11 @@ assert('(4.6) no network call and no text in the two new functions (they are pur
   !/fetch\(|sendBeacon|localStorage|window\.|document\./.test(fnOf(raw, 'isBareAffirmation') + fnOf(raw, 'closingNoteHeldBeforeRoot')));
 
 // ── (5) nothing else moved ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// UPDATED (12/12/2026, α1, John): the file now also holds the three changes of α1, the counters in the ?debug=1 panel (auratests/debug_counters_undo.json). They are taken out FIRST — the newest first — and what is left is the file of this commit; the checks and their values are the same.
+const DUNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'debug_counters_undo.json'), 'utf8'));
 const UNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'closing_drift_undo.json'), 'utf8'));
-let OLD = raw; for (const [nw, old] of UNDO) OLD = OLD.split(nw).join(old);
+let OLD = raw; for (const [nw, old] of DUNDO) OLD = OLD.split(nw).join(old);
+for (const [nw, old] of UNDO) OLD = OLD.split(nw).join(old);
 assert('(5.1) each of the ' + UNDO.length + ' changes of this commit is in src/App.jsx exactly once, and with them taken out src/App.jsx is byte for byte the file of root-list 76bf479 (sha256 75877763…) — nothing else changed',
   UNDO.length === 3 && UNDO.every(([nw]) => count(raw, nw) === 1) && sha(OLD) === '75877763d4469bded4ea6a8ef6b65199f29f968bb942ce603c438de1998f38ea');
 { const lit = new Function('return `' + raw.slice(_s, _e) + '`;')();

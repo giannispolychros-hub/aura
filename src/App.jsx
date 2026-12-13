@@ -7487,6 +7487,27 @@ function roundTraceLine(row) {
   const yesNo = v => (v === true ? "ναι" : "όχι");
   return roundTraceNumber(r.n) + ": " + roundTraceNumber(r.s) + " · " + yesNo(r.note) + " · " + (r.q === true || r.q === false ? yesNo(r.q) : "—");
 }
+// DEBUG COUNTERS (John, 12/12/2026, α1) — the ?debug=1 panel showed ONE tally: the categories the output check puts in the per-session tally of violations. In a real session (build 76bf479, 18 rounds) four more violation counters and the counters of
+// requests for advice were running too — UNSOURCED_OPTIONS, USER_CLAIM, STAGE_A_FREE_ACTION, UNVERIFIED_FOUND, and the requests (the total, the streak now, the longest streak) — written to the device log at the end of a session and never on the screen, so the
+// panel said «EVALUATION: 1» while UNSOURCED_OPTIONS had fired twice. DISPLAY ONLY: no counter, detector, request, telemetry record or stored value changes; the panel paints numbers made from numbers, inside the ?debug=1 block, from the seven refs
+// read in ONE place, a small reader next to the refs in the component. The first function below makes the five lines; the second says whether the four violation counters are all zero, so that «καμία παραβίαση» is painted only when the tally is empty AND they are (it used to stand
+// next to nothing else; with the counters on the screen it must not contradict them; the requests are not violations). auratests/test_debug_counters_1212.js; browser: section DK.
+function debugCounterLines(c) {
+  const x = c && typeof c === "object" ? c : {};
+  const n = v => Math.max(0, Math.min(9999, typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : 0));
+  return [
+    "UNSOURCED_OPTIONS: " + n(x.unsourcedOptions),
+    "USER_CLAIM: " + n(x.userClaims),
+    "STAGE_A_FREE_ACTION: " + n(x.freeAction),
+    "UNVERIFIED_FOUND: " + n(x.unverifiedFound),
+    "αιτήματα: " + n(x.requests) + " · σερί " + n(x.streak) + " · μέγιστο " + n(x.streakMax),
+  ];
+}
+function debugCountersQuiet(c) {
+  const x = c && typeof c === "object" ? c : {};
+  const n = v => Math.max(0, Math.min(9999, typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : 0));
+  return n(x.unsourcedOptions) + n(x.userClaims) + n(x.freeAction) + n(x.unverifiedFound) === 0;
+}
 // ONE-TIME CTX DELIVERY (live-session finding: the three-beat ΗΡΘΕΣ ΜΕ/ΒΡΗΚΕΣ/ΦΕΥΓΕΙΣ ΜΕ block
 // appeared TWICE in one session even though the prompt says "NO SECOND THREE-BEAT" explicitly.
 // Cause: shiftCheckConfirmed is deliberately one-way per session — other mechanisms read it — but
@@ -8183,6 +8204,8 @@ export default function AURAv2() {
   const stageAActive = useRef(typeof window !== 'undefined' && isStageAActive(window.location.search));
   // STAGE A counters (step 3.0) — violation checks only, never success measures (ADR «6 Οκτωβρίου (στ)»).
   const freeActionOffered     = useRef(0);     // a reply gave a map / advice cascade while Stage A was open
+  // (John, 12/12/2026, α1): the seven counters the ?debug=1 panel shows besides the tally — numbers, read here and nowhere else for the screen
+  const debugCountersNow = () => ({ unsourcedOptions: unsourcedOptionOffers.current, userClaims: claimsAboutUser.current, freeAction: freeActionOffered.current, unverifiedFound: unverifiedFoundClaims.current, requests: explicitRequests.current, streak: requestStreak.current, streakMax: requestStreakMax.current });
   const freeDeferral          = useRef(0);     // a reply deferred «τι κάνω» to after the root, on a request turn
   const askedActionBeforeRoot = useRef(false); // the user asked for action before the root card ever opened
   const rootCardOpenedOnce    = useRef(false); // set when the root card first opens (step 3.5)
@@ -11378,13 +11401,17 @@ IF A ΒΡΗΚΕΣ IS COMPOSED, it may draw on what THEY said about the map: whic
           <div style={{position:"fixed",bottom:"8px",right:"8px",zIndex:9999,pointerEvents:"none",background:"rgba(0,0,0,0.55)",color:"#fffaf1",fontSize:"11px",lineHeight:1.5,padding:"6px 9px",borderRadius:"4px",fontFamily:"monospace",maxWidth:"220px"}}>
             <div>turn: {turnCount.current}</div>
             <div data-version="1">{versionText(currentVersionFields())}</div>
-            {Object.keys(violationCounts.current).length === 0 ? (
+            {Object.keys(violationCounts.current).length === 0 && debugCountersQuiet(debugCountersNow()) ? (
               <div>καμία παραβίαση</div>
             ) : (
               Object.entries(violationCounts.current).map(([k, v]) => (
                 <div key={k}>{k}: {v}</div>
               ))
             )}
+            {/* ALL THE COUNTERS (John, 12/12/2026, α1): the four violation counters and the requests, numbers only — made from the numbers of the refs, never from a message */}
+            <div data-counters="1" style={{marginTop:"3px",lineHeight:1.35}}>
+              {debugCounterLines(debugCountersNow()).map(t => (<div key={t}>{t}</div>))}
+            </div>
             {roadTraceLast.current && (
               <div>road: labels={roadTraceLast.current.rawHasLabels ? "Y" : "N"} raw={roadTraceLast.current.parseRaw} tags={roadTraceLast.current.parseAfterTags} strip={roadTraceLast.current.parseAfterStrip}</div>
             )}
