@@ -39,7 +39,13 @@ const SECRET_SHAPE = /sk-ant-[A-Za-z0-9_-]{8,}/g;
 const clean = text => LIB.redact(String(text == null ? '' : text).replace(SECRET_SHAPE, '[REDACTED]'), KEY);
 for (const k of ['log', 'info', 'warn', 'error']) { const orig = console[k].bind(console); console[k] = (...a) => orig(clean(require('util').format(...a))); }
 const DETECTORS = loadDetectors(path.join(A_TREE, 'src', 'App.jsx'));
-const { chromium } = (() => { try { return require('playwright'); } catch (e) { return require(require('child_process').execSync('npm root -g').toString().trim() + '/playwright'); } })();
+// Playwright is loaded only when a browser is really needed (in main), AFTER the refusals below: a harness that refuses to start must never depend on where it was copied to.
+// It is looked for next to the harness, then in the folder of the repository's own node_modules (the trees), then in the global one.
+const loadChromium = () => {
+  const here = [__dirname, path.join(A_TREE, 'node_modules')];
+  for (const p of here) { try { return require(require.resolve('playwright', { paths: [p] })).chromium; } catch (e) { /* next */ } }
+  try { return require('playwright').chromium; } catch (e) { return require(require('child_process').execSync('npm root -g').toString().trim() + '/playwright').chromium; }
+};
 
 const coreLen = tree => { const m = fs.readFileSync(path.join(tree, 'api', 'aura.js'), 'utf8').match(/core: \{ length: (\d+)/); return m ? +m[1] : 0; };
 const treeOf = v => path.join(TREES, v);
@@ -270,6 +276,7 @@ async function main() {
   console.log((REAL ? 'REAL MODEL' : 'ENGINE CHECK (fixed answers, $0)') + ' — variants ' + VARIANTS.join(',') + ', messages ' + TARGETS.join(',') + ', ' + REPS + ' repetitions' + (REAL ? ', budget $' + BUDGET.toFixed(2) : ''));
   let servers = null, browser = null, crash = null;
   try {
+    const chromium = loadChromium();
     servers = await startServers(); browser = await chromium.launch().catch(() => chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }));
     for (const v of VARIANTS) {
       for (const target of TARGETS) {
