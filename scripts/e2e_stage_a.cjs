@@ -1048,6 +1048,7 @@ async function runMock() {
   await runMockVE(); // 9/12: the version event — one record per session in the device log and a line in the ?debug=1 panel, numbers and flags only
   await runMockCD(); // 12/12: α2 — the closing note: no note after a bare «Ναι», none in Stage A before the root, a real closing still sends it (old flow)
   await runMockDK(); // 12/12: α1 — ALL the counters in the ?debug=1 panel (numbers only), and «καμία παραβίαση» no longer beside a counter that is not zero
+  await runMockOB(); // 12/12: α3 — what the session OBSERVED: four numbers in the ?debug=1 panel (a way asked, a name/price/category brought by AURA, a step question in Stage A, a cause in a choice) — not violations, never sent
   await runMockCV(); // 15/11: «συνομιλία v1» — four separate commits on conversation-v1
   await runMockSR(); // 15/11: «δικαίωμα ομιλίας από υλικό» — commit 5 of conversation-v1
   await runMockDBG(); // 16/11: the round trace in the ?debug=1 panel — passive, numbers and yes/no only
@@ -8491,6 +8492,79 @@ async function runMockDK() {
     await s.browser.close(); }
 }
 
+// ── OB: what the session OBSERVED — four numbers in the ?debug=1 panel (John, 12/12/2026, α3) — in a REAL browser, fake model through the page route (no network, no key), synthetic everyday text.
+// Four detectors that only OBSERVE: the user's message asks for information or a way (INFO_QUESTION); a reply brings a name, a price, a legal term or a whole category that the user never said (INTRODUCED_BY_AURA);
+// a reply asks about a step or an obstacle while Stage A is open and the root not yet confirmed (STAGE_A_STEP_QUESTION); a reply puts a cause that the user never said into a question that offers a choice (CAUSE_IN_CHOICE).
+// They are numbers on the screen of ?debug=1, under a heading that says they are not violations — nothing is sent, nothing is stored, nothing changes in a session. The old counters and the line «καμία παραβίαση» are not decided by them.
+// Unit tests of the same rules: auratests/test_observers_1212.js. Alone: --only OB. Screenshot OB-1-panel.png (what the panel looks like on a phone).
+async function runMockOB() {
+  const M = ['Θέλω να βγάζω λίγα έξτρα λεφτά, αλλά δουλεύω όλη μέρα.', 'Υπάρχει κάποιος τρόπος να βγάζω έξτρα λεφτά;', 'Πώς θα ξεκινήσω;', 'Δουλεύω από το πρωί μέχρι το βράδυ.', 'Σήμερα ήταν δύσκολη μέρα.'];
+  const R = ['Τι από όλα αυτά σε βαραίνει περισσότερο;',
+    'Υπάρχουν πολλές πλατφόρμες για τέτοια δουλειά: Fiverr, Upwork και άλλες. Η συνδρομή τους κοστίζει 15 €. Ποια σε τραβάει;',
+    'Τι σε σταματάει: ο φόβος ή η ντροπή;',
+    'Τι ήταν το πιο δύσκολο;',
+    'Και πώς ήταν η μέρα σου από την αρχή;'];
+  const HEAD = 'παρατήρηση (όχι παραβίαση):';
+  const want = (i, p, s, c) => [HEAD, 'INFO_QUESTION: ' + i, 'INTRODUCED_BY_AURA: ' + p, 'STAGE_A_STEP_QUESTION: ' + s, 'CAUSE_IN_CHOICE: ' + c];
+  const block = async page => { const loc = page.locator('[data-observe]'); if (!(await loc.count())) return null; return (await loc.first().innerText()).split('\n').map(x => x.trim()).filter(Boolean); };
+  const bodyText = async page => (await page.locator('body').innerText());
+  const LINE = /^(INFO_QUESTION|INTRODUCED_BY_AURA|STAGE_A_STEP_QUESTION|CAUSE_IN_CHOICE): \d+$/;
+  const run = async (query, script, msgs, vp) => {
+    const s = await session(query, script); if (vp) await s.page.setViewportSize(vp);
+    const snaps = [{ at: 'start', lines: await block(s.page), text: await bodyText(s.page) }];
+    for (const m of msgs) { await send(s.page, m); snaps.push({ at: m, lines: await block(s.page), text: await bodyText(s.page) }); }
+    return { s, snaps };
+  };
+  const nums = lines => (lines ? lines.slice(1).map(l => l.replace(/^[A-Z_]+: /, '')).join('/') : 'no block');
+  const show = (tag, snaps) => { if (has('--show')) console.log('OB ' + tag + ': ' + snaps.map(x => nums(x.lines)).join('  →  ')); };
+  // OB1–OB6 — Stage A: the heading and the four lines are on the screen from the start (zeros) and follow the session message by message
+  { const { s, snaps } = await run('?stageA=1&debug=1', R, M, vpOr({ width: 390, height: 700 }));
+    show('Stage A', snaps);
+    await s.page.screenshot({ path: path.join(OUT, 'OB-1-panel.png'), fullPage: false }); // what the panel looks like on a phone (numbers only)
+    ok('OB1 (Stage A, ?debug=1): before the first message the block is on the screen — the heading «' + HEAD + '» and four lines, all zero — «' + ((snaps[0].lines || []).join(' / ')) + '»',
+      JSON.stringify(snaps[0].lines) === JSON.stringify(want(0, 0, 0, 0)));
+    const exp = [want(0, 0, 0, 0), want(1, 1, 0, 0), want(2, 1, 1, 1), want(2, 1, 1, 1), want(2, 1, 1, 1)];
+    ok('OB2 (Stage A): after each of the 5 messages the lines are what the session did — a question for a way («Υπάρχει κάποιος τρόπος…») INFO_QUESTION 1, a reply with platforms, a price and a category that the user never said INTRODUCED_BY_AURA 1 (ONE for the reply, not one for each of its three),'
+      + ' then «Πώς θα ξεκινήσω;» INFO_QUESTION 2 and a reply «τι σε σταματάει: ο φόβος ή η ντροπή;» STAGE_A_STEP_QUESTION 1 and CAUSE_IN_CHOICE 1, and the two neutral messages after it move nothing — what the screen showed: '
+      + snaps.slice(1).map(x => nums(x.lines)).join(' · '),
+      snaps.slice(1).every((x, i) => JSON.stringify(x.lines) === JSON.stringify(exp[i])));
+    ok('OB3 (Stage A): the observations do not decide «καμία παραβίαση» — the old counters did not fire in this session, so the line stands on the screen after every message, beside the observers that are not zero',
+      snaps.slice(1).every(x => /καμία παραβίαση/.test(x.text || '')) && (snaps[3].lines || []).slice(1).some(l => !/: 0$/.test(l)));
+    const words = (m) => (String(m).toLowerCase().match(/[a-zα-ωάέήίόύώ]{6,}/g) || []);
+    const typed = [...M, ...R].flatMap(words);
+    const blockText = (snaps[5].lines || []).join('\n').toLowerCase();
+    ok('OB4: the block paints numbers and fixed labels only — the heading, then four lines of the shape «LABEL: n», and not one word of what was typed or answered (' + typed.length + ' words looked for, among them «fiverr» and «upwork») is in it',
+      (snaps[5].lines || []).length === 5 && snaps[5].lines[0] === HEAD && snaps[5].lines.slice(1).every(l => LINE.test(l)) && !typed.some(w => blockText.includes(w)) && !/fiverr|upwork/.test(blockText));
+    const bodies = JSON.stringify(s.calls);
+    ok('OB5: the model never gets one — in the ' + s.calls.length + ' requests of the session there is no «INFO_QUESTION», «INTRODUCED_BY_AURA», «STAGE_A_STEP_QUESTION», «CAUSE_IN_CHOICE», no data-observe and no heading',
+      s.calls.length === 5 && !/INFO_QUESTION|INTRODUCED_BY_AURA|STAGE_A_STEP_QUESTION|CAUSE_IN_CHOICE|data-observe|παρατήρηση \(όχι/.test(bodies));
+    // the phones: the block is inside the screen and the page does not scroll sideways, at 390×844 and at 360×640
+    const fits = [];
+    for (const vp of [{ width: 390, height: 844 }, { width: 360, height: 640 }]) {
+      await s.page.setViewportSize(vp);
+      const loc = s.page.locator('[data-observe]'); const box = (await loc.count()) ? await loc.first().boundingBox() : null;
+      const wide = await s.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+      fits.push(!!box && box.x >= 0 && box.x + box.width <= vp.width + 1 && !wide);
+    }
+    ok('OB6 (the phones): at 390×844 and at 360×640 the block lies inside the screen and the page does not scroll sideways (' + fits.join(', ') + ')', fits.length === 2 && fits.every(Boolean));
+    await s.browser.close(); }
+  // OB7 — the same five messages WITHOUT ?debug=1: no block, none of its labels anywhere on the page; and the same messages WITH it send the same requests, byte for byte
+  { const plain = await run('?stageA=1', R, M), dbg = await run('?stageA=1&debug=1', R, M);
+    const gone = plain.snaps.every(x => x.lines === null) && plain.snaps.every(x => !/INFO_QUESTION|INTRODUCED_BY_AURA|STAGE_A_STEP_QUESTION|CAUSE_IN_CHOICE|παρατήρηση \(όχι/.test(x.text || ''));
+    ok('OB7 (no ?debug=1): after 5 messages (the observers have fired) the page has no block and none of the labels — the panel is for ?debug=1 only', gone);
+    ok('OB8: it changes nothing that is sent: the same 5 messages typed with and without ?debug=1 give the same request bodies, byte for byte (' + plain.s.calls.map(c => JSON.stringify(c).length).join(',') + ' characters)',
+      plain.s.calls.length === 5 && JSON.stringify(plain.s.calls) === JSON.stringify(dbg.s.calls));
+    await plain.s.browser.close(); await dbg.s.browser.close(); }
+  // OB9 — the old flow (?stageA=0): the step question is a thing of Stage A, so it is NOT counted there; the other three are (the old flow answers the first message by itself, so the reply to the third message is the first on the main path)
+  { const { s, snaps } = await run('?stageA=0&debug=1', ['Τι σε δυσκολεύει πιο πολύ σε αυτό;', R[1], R[2]],
+      ['Ο προϊστάμενος με πιέζει συνέχεια και δεν ξέρω τι να κάνω.', 'Γιατί κουράστηκα.', M[1], M[2]]);
+    show('old flow', snaps);
+    const last = snaps[snaps.length - 1];
+    ok('OB9 (old flow, ?debug=1): the same two questions and replies as above → INFO_QUESTION 2, INTRODUCED_BY_AURA 1, CAUSE_IN_CHOICE 1 — and STAGE_A_STEP_QUESTION 0, because Stage A is not open — «' + ((last.lines || []).join(' / ')) + '»',
+      JSON.stringify(last.lines) === JSON.stringify(want(2, 1, 0, 1)));
+    await s.browser.close(); }
+}
+
 // ═══ ΤΑ 6 ΣΕΝΑΡΙΑ (ψεύτικο ή πραγματικό μοντέλο) ═════════════════════════════
 function fakeModel() {
   let mainCalls = 0;
@@ -9873,7 +9947,7 @@ async function mainStress() {
   BASE = app.url;
   try {
     if (MODE === 'mock') {
-      if (opt('--only', '') === 'ST') await runMockST(); else if (opt('--only', '') === 'W') await runMockW(); else if (opt('--only', '') === 'X') await runMockX(); else if (opt('--only', '') === 'Y') await runMockY(); else if (opt('--only', '') === 'Z') await runMockZ(); else if (opt('--only', '') === 'CX') await runMockCX(); else if (opt('--only', '') === 'O5') await runMockO5(); else if (opt('--only', '') === 'PI') await runMockPI(); else if (opt('--only', '') === 'LC') await runMockLC(); else if (opt('--only', '') === 'SN') await runMockSN(); else if (opt('--only', '') === 'AR') await runMockAR(); else if (opt('--only', '') === 'PM') await runMockPM(); else if (opt('--only', '') === 'GL') await runMockGL(); else if (opt('--only', '') === 'DF') await runMockDF(); else if (opt('--only', '') === 'MC') await runMockMC(); else if (opt('--only', '') === 'MH') await runMockMH(); else if (opt('--only', '') === 'PV') await runMockPV(); else if (opt('--only', '') === 'IM') await runMockIM(); else if (opt('--only', '') === 'OF') await runMockOF(); else if (opt('--only', '') === 'FT') await runMockFT(); else if (opt('--only', '') === 'LR') await runMockLR(); else if (opt('--only', '') === 'R3') await runMockR3(); else if (opt('--only', '') === 'R4') await runMockR4(); else if (opt('--only', '') === 'TX') await runMockTX(); else if (opt('--only', '') === 'VO') await runMockVO(); else if (opt('--only', '') === 'AP') await runMockAP(); else if (opt('--only', '') === 'PZ') await runMockPZ(); else if (opt('--only', '') === 'FC') await runMockFC(); else if (opt('--only', '') === 'MF') await runMockMF(); else if (opt('--only', '') === 'NT') await runMockNT(); else if (opt('--only', '') === 'RU') await runMockRU(); else if (opt('--only', '') === 'FL') await runMockFL(); else if (opt('--only', '') === 'CH') await runMockCH(); else if (opt('--only', '') === 'DS') await runMockDS(); else if (opt('--only', '') === 'CL') await runMockCL(); else if (opt('--only', '') === 'FK') await runMockFK(); else if (opt('--only', '') === 'LM') await runMockLM(); else if (opt('--only', '') === 'MK') await runMockMK(); else if (opt('--only', '') === 'TO') await runMockTO(); else if (opt('--only', '') === 'CT') await runMockCT(); else if (opt('--only', '') === 'BX') await runMockBX(); else if (opt('--only', '') === 'SD') await runMockSD(); else if (opt('--only', '') === 'WS') await runMockWS(); else if (opt('--only', '') === 'NQ') await runMockNQ(); else if (opt('--only', '') === 'NQS') await runMockNQS(); else if (opt('--only', '') === 'NF') await runMockNF(); else if (opt('--only', '') === 'VE') await runMockVE(); else if (opt('--only', '') === 'CD') await runMockCD(); else if (opt('--only', '') === 'DK') await runMockDK(); else if (opt('--only', '') === 'CV') await runMockCV(); else if (opt('--only', '') === 'SR') await runMockSR(); else if (opt('--only', '') === 'DBG') await runMockDBG(); else if (opt('--only', '') === 'MU') await runMockMU(); else if (opt('--only', '') === 'TM') await runMockTM(); else if (opt('--only', '') === 'P1') await runMockP1(); else if (opt('--only', '') === 'RL') await runMockRL(); else if (opt('--only', '') === 'RX') await runMockRX(); else if (opt('--only', '') === 'LP') await runMockLP(); else if (opt('--only', '') === 'CC') await runMockCC(); else if (opt('--only', '') === 'EN') await runMockEN(); else if (opt('--only', '') === 'GV') await runMockGV(); else if (opt('--only', '') === 'ER') await runMockER(); else if (opt('--only', '') === 'RP') await runMockRP(); else await runMock();
+      if (opt('--only', '') === 'ST') await runMockST(); else if (opt('--only', '') === 'W') await runMockW(); else if (opt('--only', '') === 'X') await runMockX(); else if (opt('--only', '') === 'Y') await runMockY(); else if (opt('--only', '') === 'Z') await runMockZ(); else if (opt('--only', '') === 'CX') await runMockCX(); else if (opt('--only', '') === 'O5') await runMockO5(); else if (opt('--only', '') === 'PI') await runMockPI(); else if (opt('--only', '') === 'LC') await runMockLC(); else if (opt('--only', '') === 'SN') await runMockSN(); else if (opt('--only', '') === 'AR') await runMockAR(); else if (opt('--only', '') === 'PM') await runMockPM(); else if (opt('--only', '') === 'GL') await runMockGL(); else if (opt('--only', '') === 'DF') await runMockDF(); else if (opt('--only', '') === 'MC') await runMockMC(); else if (opt('--only', '') === 'MH') await runMockMH(); else if (opt('--only', '') === 'PV') await runMockPV(); else if (opt('--only', '') === 'IM') await runMockIM(); else if (opt('--only', '') === 'OF') await runMockOF(); else if (opt('--only', '') === 'FT') await runMockFT(); else if (opt('--only', '') === 'LR') await runMockLR(); else if (opt('--only', '') === 'R3') await runMockR3(); else if (opt('--only', '') === 'R4') await runMockR4(); else if (opt('--only', '') === 'TX') await runMockTX(); else if (opt('--only', '') === 'VO') await runMockVO(); else if (opt('--only', '') === 'AP') await runMockAP(); else if (opt('--only', '') === 'PZ') await runMockPZ(); else if (opt('--only', '') === 'FC') await runMockFC(); else if (opt('--only', '') === 'MF') await runMockMF(); else if (opt('--only', '') === 'NT') await runMockNT(); else if (opt('--only', '') === 'RU') await runMockRU(); else if (opt('--only', '') === 'FL') await runMockFL(); else if (opt('--only', '') === 'CH') await runMockCH(); else if (opt('--only', '') === 'DS') await runMockDS(); else if (opt('--only', '') === 'CL') await runMockCL(); else if (opt('--only', '') === 'FK') await runMockFK(); else if (opt('--only', '') === 'LM') await runMockLM(); else if (opt('--only', '') === 'MK') await runMockMK(); else if (opt('--only', '') === 'TO') await runMockTO(); else if (opt('--only', '') === 'CT') await runMockCT(); else if (opt('--only', '') === 'BX') await runMockBX(); else if (opt('--only', '') === 'SD') await runMockSD(); else if (opt('--only', '') === 'WS') await runMockWS(); else if (opt('--only', '') === 'NQ') await runMockNQ(); else if (opt('--only', '') === 'NQS') await runMockNQS(); else if (opt('--only', '') === 'NF') await runMockNF(); else if (opt('--only', '') === 'VE') await runMockVE(); else if (opt('--only', '') === 'CD') await runMockCD(); else if (opt('--only', '') === 'DK') await runMockDK(); else if (opt('--only', '') === 'OB') await runMockOB(); else if (opt('--only', '') === 'CV') await runMockCV(); else if (opt('--only', '') === 'SR') await runMockSR(); else if (opt('--only', '') === 'DBG') await runMockDBG(); else if (opt('--only', '') === 'MU') await runMockMU(); else if (opt('--only', '') === 'TM') await runMockTM(); else if (opt('--only', '') === 'P1') await runMockP1(); else if (opt('--only', '') === 'RL') await runMockRL(); else if (opt('--only', '') === 'RX') await runMockRX(); else if (opt('--only', '') === 'LP') await runMockLP(); else if (opt('--only', '') === 'CC') await runMockCC(); else if (opt('--only', '') === 'EN') await runMockEN(); else if (opt('--only', '') === 'GV') await runMockGV(); else if (opt('--only', '') === 'ER') await runMockER(); else if (opt('--only', '') === 'RP') await runMockRP(); else await runMock();
       writeOut('mock-results.txt', results.join('\n') + '\n');
       console.log(results.join('\n'));
       console.log(results.filter(r => r.startsWith('PASS')).length + ' passed, ' + results.filter(r => r.startsWith('FAIL')).length + ' failed');

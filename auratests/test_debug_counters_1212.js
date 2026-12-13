@@ -97,8 +97,11 @@ assert('(3.6) the two helpers and the reader are read in ONE place each — the 
 }
 
 // ── (4) nothing else moved ──────────────────────────────────────────────────────────────────────────────────────────────────
+// UPDATED (12/12/2026, α3, John): the file now also holds the six changes of α3, the four observers in the ?debug=1 panel (auratests/observers_undo.json). They are taken out FIRST — the newest first — and then the three of α1; what is left is the file of α2, as before, and the checks and their values are the same.
+const OUNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'observers_undo.json'), 'utf8'));
 const UNDO = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'debug_counters_undo.json'), 'utf8')); } catch (e) { return []; } })();
-let OLD = raw; for (const [nw, old] of UNDO) OLD = OLD.split(nw).join(old);
+let OLD = raw; for (const [nw, old] of OUNDO) OLD = OLD.split(nw).join(old);
+for (const [nw, old] of UNDO) OLD = OLD.split(nw).join(old);
 const REFS = ['unsourcedOptionOffers', 'claimsAboutUser', 'freeActionOffered', 'unverifiedFoundClaims', 'explicitRequests', 'requestStreak', 'requestStreakMax'];
 assert('(4.1) the seven counters are raised and cleared where they were: with this commit taken out each ref is read exactly once less than now («.current»), in debugCountersNow — and nowhere else is a ref read or written differently',
   UNDO.length === 3 && REFS.every(n => count(raw, n + '.current') === count(OLD, n + '.current') + 1) && REFS.filter(n => n !== 'requestStreak').every(n => count(raw, n) === count(OLD, n) + 1) && count(raw, 'requestStreak') === count(OLD, 'requestStreak') + 2);

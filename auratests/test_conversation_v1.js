@@ -280,6 +280,9 @@ assert('(3.7) the collision logger and the families are not told about it (it ad
   // UPDATED (12/12/2026, α1, John): the data file holds three more entries at its end (56 now) — the counters in the ?debug=1 panel: the block of two small functions before the one-time-delivery comment, the one reader of the counters
   // after the freeActionOffered declaration, and the panel itself (new → old: the two functions are a pure addition; the same three as auratests/debug_counters_undo.json, proved by auratests/test_debug_counters_1212.js (5.1)).
   // The old entries are untouched; the check and its value are the same: with all of them taken out src/App.jsx is release-candidate e4b2ae6, byte for byte (sha256 1860c046…).
+  // UPDATED (12/12/2026, α3, John): the data file holds six more entries, BEFORE the three of α1 (62 now; the list is applied from the first entry to the last and the six were written on top of α1, so they come off first) — the four observers: the block of five small functions before the one-time-delivery comment, the four refs and their reader,
+  // the two hooks, the four resets and the block of the panel (new → old: the block of functions is a pure addition; the same six as auratests/observers_undo.json, proved by auratests/test_observers_1212.js (7.1)).
+  // The old entries are untouched; the check and its value are the same: with all of them taken out src/App.jsx is release-candidate e4b2ae6, byte for byte (sha256 1860c046…).
   const UNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'conversation_v1_undo.json'), 'utf8'));
   const present = UNDO.filter(([nw]) => raw.split(nw).length === 2).length;
   let back = raw; for (const [nw, old] of UNDO) back = back.split(nw).join(old);

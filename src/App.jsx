@@ -7508,6 +7508,114 @@ function debugCountersQuiet(c) {
   const n = v => Math.max(0, Math.min(9999, typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : 0));
   return n(x.unsourcedOptions) + n(x.userClaims) + n(x.freeAction) + n(x.unverifiedFound) === 0;
 }
+// OBSERVERS (John, 12/12/2026, α3) — four detectors that only OBSERVE. In a real session (build 76bf479, 18 rounds) the model brought platform names, a price, an organisation with its acronym, whole categories of «ways» and a cause that the user
+// never said, asked about steps and obstacles before the root, and the user asked for information three times — and the output checks saw almost none of it. These count it as NUMBERS, read by nothing but the ?debug=1 panel: no note, no gate, no reply,
+// no telemetry record, no stored value and no prompt text changes. The first reads the user's message («υπάρχει τρόπος / μπορώ κάπου / πώς θα / πόσο να»); the second a reply and the user's words (a name, a price, a legal term, or a claim that a whole
+// category exists — that the user did not say; a name spelled in Greek letters counts as said); the third a reply (a question about a step or an obstacle); the fourth a reply and the user's words (a cause inside a question that offers a choice);
+// the fifth makes the four lines of the panel from numbers only. auratests/test_observers_1212.js; browser: section OB.
+function detectsInfoQuestion(text) {
+  // the message folded (no accents, lower case, one sigma), its sentence marks kept as « | » and one at the very start, so that «πώς θα» is read only where a clause starts — not in «νομίζω πως θα έρθει»; «δεν υπάρχει τρόπος» is a statement
+  const t = (" | " + String(text == null ? "" : text).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ς/g, "σ")
+    .replace(/[.?!;\n]+/g, " | ").replace(/[^a-zα-ω0-9|\s]/g, " ").replace(/\s+/g, " ").trim() + " ").replace(/ (δεν|ουτε|μην) υπαρχ/g, " x");
+  // «υπάρχει τρόπος / υπάρχουν τρόποι / υπάρχει κάποια πλατφόρμα …»
+  if (/ υπαρχ(ει|ουν) (κανεν\S* |καμι\S* |καποι\S* |καπου )?(τροπ|πλατφορμ|μεθοδ|εφαρμογ|υπηρεσι|ιστοσελιδ|φορε|προγραμμ)\S* /.test(t)) return true;
+  // «μπορώ κάπου να … / μπορώ να βρω κάπου …»
+  if (/ μπορω( \S+){0,4} καπου /.test(t)) return true;
+  // «πώς θα … / πώς να … / πώς μπορώ να …», at the start of the message or of a clause
+  if (/ \| (και |αλλα |ομωσ |ξερω |δεν ξερω |ξερεισ |λοιπον |τωρα |ετσι )?πωσ (θα|να|μπορω να) /.test(t)) return true;
+  // «πόσο να … / πόσα να …»
+  if (/ (ποσο|ποσα|ποσου) να /.test(t)) return true;
+  return false;
+}
+function detectsIntroducedByAura(reply, userTexts) {
+  const out = { name: false, price: false, legal: false, claim: false };
+  const rep = String(reply == null ? "" : reply);
+  const hist = (Array.isArray(userTexts) ? userTexts : []).map(x => String(x == null ? "" : x)).join(" \n ");
+  if (!rep.trim()) return out;
+  const fold = x => String(x == null ? "" : x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ς/g, "σ");
+  // a word as it SOUNDS: the Greek letters read as the Latin ones, the vowels dropped, a doubled letter once — «σουνο» and «Suno» are both «sn», «Μεηλ» and «mail» are both «ml»
+  const skel = w => {
+    const G = { α: "a", β: "v", γ: "g", δ: "d", ε: "e", ζ: "z", η: "i", θ: "t", ι: "i", κ: "k", λ: "l", μ: "m", ν: "n", ξ: "x", ο: "o", π: "p", ρ: "r", σ: "s", τ: "t", υ: "i", φ: "f", χ: "x", ψ: "p", ω: "o" };
+    return fold(w).replace(/ph/g, "f").replace(/ch/g, "x").replace(/sh/g, "s").replace(/th/g, "t").replace(/[cqk]/g, "k").replace(/w/g, "v").replace(/b/g, "v")
+      .replace(/[α-ω]/g, c => G[c] || "").replace(/[aeiouyhj]/g, "").replace(/(.)\1+/g, "$1");
+  };
+  // the same skeleton, or one letter apart (a longer word only): «Ινσταγκραμ» → «nstgkrm» is one letter from «Instagram» → «nstgrm»
+  const near = (a, b) => {
+    if (a === b) return true;
+    if (a.length < 4 || b.length < 4 || Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, d = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i += 1; j += 1; } else { d += 1; if (d > 1) return false; if (a.length > b.length) i += 1; else if (b.length > a.length) j += 1; else { i += 1; j += 1; } }
+    }
+    return d + (a.length - i) + (b.length - j) <= 1;
+  };
+  const said = new Set(fold(hist).match(/[a-zα-ω]{2,}/g) || []);
+  const saidSk = Array.from(said).map(skel).filter(k => k.length >= 2);
+  const wasSaid = tok => { if (said.has(fold(tok))) return true; const k = skel(tok); return k.length >= 2 && saidSk.some(s => near(s, k)); };
+  // (a) a NAME: a Latin word of 3 letters or more that starts with a capital, a Latin word of capitals (2 or more), or a Greek acronym (3 capitals or more; not a label in capitals at the start of a line, «ΒΡΗΚΕΣ:») — that the user did not say
+  for (const w of rep.match(/[A-Za-z][A-Za-z0-9]*/g) || []) {
+    if (w !== "AURA" && ((/^[A-Z]/.test(w) && w.length >= 3) || /^[A-Z]{2,}$/.test(w)) && !wasSaid(w)) { out.name = true; break; }
+  }
+  if (!out.name) {
+    const body = rep.replace(/(^|\n)[ \t\-•*·\d.)]*[Α-ΩΆ-Ώ][Α-ΩΆ-Ώ \d]{2,}:/g, "$1");
+    const re = /(^|[^Α-ΩΆ-Ώα-ωά-ώ])([Α-ΩΆ-Ώ]{3,})(?![Α-ΩΆ-Ώα-ωά-ώ]|:)/g;
+    let m = null;
+    while ((m = re.exec(body)) !== null) { if (!wasSaid(m[2])) { out.name = true; break; } }
+  }
+  // (b) a PRICE: a figure with a currency (15€, 20 ευρώ, $30) whose number the user did not write
+  const figures = new Set(hist.match(/\d+(?:[.,]\d+)?/g) || []);
+  const pr = /(\d+(?:[.,]\d+)?)\s*(?:€|ευρώ|ευρω|euro|eur\b|\$|usd|δολ)|(?:€|\$)\s*(\d+(?:[.,]\d+)?)/gi;
+  let pm = null;
+  while ((pm = pr.exec(rep)) !== null) { if (!figures.has(pm[1] || pm[2])) { out.price = true; break; } }
+  // (c) a LEGAL or TAX term from a closed list that the user did not use («άδεια» is not in it: it also means «empty»)
+  const words = x => " " + fold(x).replace(/[^a-zα-ω0-9\s]/g, " ").replace(/\s+/g, " ") + " ";
+  const fr = words(rep), fh = words(hist);
+  const LEGAL = [/ νομοσ | νομου | νομο /, / νομικ\S* /, / νομοθεσι\S* /, / πνευματικ\S* /, / δικαιωματ\S* /, / copyright /, / πατεντ\S* /, / κατοχυρω\S* /, / φορολογ\S* /, / φπα /, / τιμολογ\S* /, / παροχη υπηρεσιων /, / ασφαλιστικ\S* /, / εισφορ\S* /, / συμβολαι\S* /, / συμβασ\S* /, / δικαστ\S* /, / αγωγ\S* /, / ποινικ\S* /];
+  if (LEGAL.some(r => r.test(fr) && !r.test(fh))) out.legal = true;
+  // (d) a CLAIM that a whole category exists, as AURA's own statement: a sentence that is not a question and starts «Υπάρχουν / Υπάρχει» + a category word
+  const CATEGORY = /^υπαρχ(ουν|ει) (\S+ ){0,2}?(τροπ|πλατφορμ|μεθοδ|εφαρμογ|υπηρεσι|φορε|οργανισμ|εταιρει|ιστοσελιδ|κοινοτητ|ομαδ|προγραμμ|εργαλει|ευκαιρι|δυνατοτητ|επιλογ|δρομ)/;
+  for (const p of rep.replace(/([.!?;\u037e])\s+/g, "$1\u0001").split(/\u0001|\n+/)) {
+    const q = p.trim();
+    if (!q || /[?;\u037e]$/.test(q)) continue;
+    if (CATEGORY.test(fold(q).replace(/^[^a-zα-ω]+/, "").replace(/^.*?[—–:]\s*(?=υπαρχ(ουν|ει) )/, ""))) { out.claim = true; break; }
+  }
+  return out;
+}
+function detectsStepOrObstacleQuestion(reply) {
+  // AURA asks about the user's STEP or OBSTACLE: what stops / blocks / holds them, where they are stuck, which is the first step, where they would start — a question, not a statement
+  const rep = String(reply == null ? "" : reply);
+  for (const p of rep.replace(/([.!?;\u037e])\s+/g, "$1\u0001").split(/\u0001|\n+/)) {
+    const q = p.trim();
+    if (!q || !/[?;\u037e]$/.test(q)) continue;
+    const f = " " + q.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ς/g, "σ").replace(/[^a-zα-ω0-9\s]/g, " ").replace(/\s+/g, " ") + " ";
+    if (/ (εμποδιζ|σταματ|κρατα|μπλοκαρ|φρεναρ|κολλα|κολλη)\S* /.test(f) || / εμποδι\S* /.test(f) || / βημα\S* /.test(f) || / ξεκιν(ησ|ουσ|ασ|α)\S* /.test(f) || / τι θα εκανεσ (πρωτο|πρωτα|τωρα) /.test(f)) return true;
+  }
+  return false;
+}
+function detectsCauseInChoiceQuestion(reply, userTexts) {
+  // a QUESTION that offers a choice («… ή …») and names a psychological cause the user did not mention — «ανασφάλεια για την τιμή ή δεν ξέρεις πού να πουλήσεις;»
+  const rep = String(reply == null ? "" : reply);
+  const fold = x => String(x == null ? "" : x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ς/g, "σ");
+  const fh = " " + fold((Array.isArray(userTexts) ? userTexts : []).join(" \n ")).replace(/[^a-zα-ω0-9\s]/g, " ").replace(/\s+/g, " ") + " ";
+  const CAUSE = [/ φοβ\S* /, / ντροπ\S* /, / ντρεπ\S* /, / ανασφαλ\S* /, / αγχ\S* /, / θυμοσ | θυμου | θυμο | θυμων\S* /, / ενοχ\S* /, / ζηλι\S* /, / λυπη /, / απογοητ\S* /, / κατωτεροτ\S* /, / αυτοπεποιθ\S* /, / αυτοεκτιμ\S* /, / τελειομαν\S* /, / αναβλητικ\S* /, / τεμπελι\S* /, / απορριψ\S* /, / αποτυχι\S* /, / πανικ\S* /];
+  for (const p of rep.replace(/([.!?;\u037e])\s+/g, "$1\u0001").split(/\u0001|\n+/)) {
+    const q = p.trim();
+    if (!q || !/[?;\u037e]$/.test(q) || !/(^|\s)[ήΉ](\s|$)/.test(q)) continue;
+    const f = " " + fold(q).replace(/[^a-zα-ω0-9\s]/g, " ").replace(/\s+/g, " ") + " ";
+    if (CAUSE.some(r => r.test(f) && !r.test(fh))) return true;
+  }
+  return false;
+}
+function debugObserveLines(c) {
+  const x = c && typeof c === "object" ? c : {};
+  const n = v => Math.max(0, Math.min(9999, typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : 0));
+  return [
+    "INFO_QUESTION: " + n(x.infoQuestions),
+    "INTRODUCED_BY_AURA: " + n(x.introduced),
+    "STAGE_A_STEP_QUESTION: " + n(x.stepQuestions),
+    "CAUSE_IN_CHOICE: " + n(x.causeChoice),
+  ];
+}
 // ONE-TIME CTX DELIVERY (live-session finding: the three-beat ΗΡΘΕΣ ΜΕ/ΒΡΗΚΕΣ/ΦΕΥΓΕΙΣ ΜΕ block
 // appeared TWICE in one session even though the prompt says "NO SECOND THREE-BEAT" explicitly.
 // Cause: shiftCheckConfirmed is deliberately one-way per session — other mechanisms read it — but
@@ -8206,6 +8314,12 @@ export default function AURAv2() {
   const freeActionOffered     = useRef(0);     // a reply gave a map / advice cascade while Stage A was open
   // (John, 12/12/2026, α1): the seven counters the ?debug=1 panel shows besides the tally — numbers, read here and nowhere else for the screen
   const debugCountersNow = () => ({ unsourcedOptions: unsourcedOptionOffers.current, userClaims: claimsAboutUser.current, freeAction: freeActionOffered.current, unverifiedFound: unverifiedFoundClaims.current, requests: explicitRequests.current, streak: requestStreak.current, streakMax: requestStreakMax.current });
+  // (John, 12/12/2026, α3): what the session OBSERVED — four numbers, raised by two small hooks in the reply path, reset with the session, read by nothing but the reader below, which feeds the ?debug=1 panel. Not violations, and not in the telemetry.
+  const infoQuestionsAsked = useRef(0);   // the user's message asked for information or a way
+  const introducedByAura   = useRef(0);   // a reply brought a name, a price, a legal term or a whole category that the user never said
+  const stepQuestionsInA   = useRef(0);   // a reply asked about a step or an obstacle while Stage A was open and the root not yet confirmed
+  const causeInChoice      = useRef(0);   // a reply put a cause that the user never said into a question that offers a choice
+  const debugObserveNow = () => ({ infoQuestions: infoQuestionsAsked.current, introduced: introducedByAura.current, stepQuestions: stepQuestionsInA.current, causeChoice: causeInChoice.current });
   const freeDeferral          = useRef(0);     // a reply deferred «τι κάνω» to after the root, on a request turn
   const askedActionBeforeRoot = useRef(false); // the user asked for action before the root card ever opened
   const rootCardOpenedOnce    = useRef(false); // set when the root card first opens (step 3.5)
@@ -8624,6 +8738,8 @@ export default function AURAv2() {
         }
       }
     }
+    // (John, 12/12/2026, α3) OBSERVATION ONLY: the user's message asks for information or a way — one number, read by nothing but the ?debug=1 panel.
+    try { const _uInfo = [...msgs].reverse().find(m => m.role === "user"); if (_uInfo && detectsInfoQuestion(_uInfo.content || "")) infoQuestionsAsked.current += 1; } catch (e) { /* an observer never affects a session */ }
     // TIMING FIX (causal-inventory audit — detectsMethodFailureSignal previously ran after the API
     // call, inside the post-response tracking block below, so its own signal only reached the
     // model one full turn after the message that produced it. Moved here, same pattern as
@@ -9287,6 +9403,14 @@ IF A ΒΡΗΚΕΣ IS COMPOSED, it may draw on what THEY said about the map: whic
           unverifiedFoundClaims.current += 1;
           console.warn('[AURA VIOLATION] UNVERIFIED_FOUND | turn', msgCount, '| length', _threeBeat.found.trim().length);
         }
+        // (John, 12/12/2026, α3) OBSERVATION ONLY — the same reply, three more numbers, read by nothing but the ?debug=1 panel: a name, a price, a legal term or a whole category that the user never said; a question about a step or an obstacle while Stage A is open and the root not yet confirmed; a cause inside a question that offers a choice.
+        try {
+          const _obsUsers = msgs.filter(m => m && m.role === "user").map(m => m.content);
+          const _obsIntro = detectsIntroducedByAura(_clean, _obsUsers);
+          if (_obsIntro.name || _obsIntro.price || _obsIntro.legal || _obsIntro.claim) introducedByAura.current += 1;
+          if (stageAActive.current && stageARef.current.stats.rootConfirmed !== 1 && detectsStepOrObstacleQuestion(_clean)) stepQuestionsInA.current += 1;
+          if (detectsCauseInChoiceQuestion(_clean, _obsUsers)) causeInChoice.current += 1;
+        } catch (e) { /* an observer never affects a session */ }
         // GATES DUE vs DELIVERED. Judged with the detectors that already exist, on the same
         // tag-stripped text as every other observer here. A gate that was due and does not appear in
         // the reply is the measurement the reverted hard override would need before being rebuilt.
@@ -10927,6 +11051,10 @@ IF A ΒΡΗΚΕΣ IS COMPOSED, it may draw on what THEY said about the map: whic
     roadTraceLast.current = null;
     roadTraceTotals.current = { rawLabels: 0, rawMap: 0, strippedMap: 0 };
     roadAnswersFinal.current = [];
+    infoQuestionsAsked.current = 0;
+    introducedByAura.current = 0;
+    stepQuestionsInA.current = 0;
+    causeInChoice.current = 0;
     submitRound.current = 0; // ADR «27 Νοεμβρίου» (2): «Νέα συνεδρία» numbers the rounds again
     roadMapDelivered.current = false;
     roadMapRecovered.current = false;
@@ -11411,6 +11539,11 @@ IF A ΒΡΗΚΕΣ IS COMPOSED, it may draw on what THEY said about the map: whic
             {/* ALL THE COUNTERS (John, 12/12/2026, α1): the four violation counters and the requests, numbers only — made from the numbers of the refs, never from a message */}
             <div data-counters="1" style={{marginTop:"3px",lineHeight:1.35}}>
               {debugCounterLines(debugCountersNow()).map(t => (<div key={t}>{t}</div>))}
+            </div>
+            {/* WHAT WAS OBSERVED (John, 12/12/2026, α3): four numbers that are NOT violations — the heading says so, so that the line above is not contradicted — numbers only, made from the numbers of the refs, never from a message */}
+            <div data-observe="1" style={{marginTop:"3px",lineHeight:1.35}}>
+              <div>παρατήρηση (όχι παραβίαση):</div>
+              {debugObserveLines(debugObserveNow()).map(t => (<div key={t}>{t}</div>))}
             </div>
             {roadTraceLast.current && (
               <div>road: labels={roadTraceLast.current.rawHasLabels ? "Y" : "N"} raw={roadTraceLast.current.parseRaw} tags={roadTraceLast.current.parseAfterTags} strip={roadTraceLast.current.parseAfterStrip}</div>
