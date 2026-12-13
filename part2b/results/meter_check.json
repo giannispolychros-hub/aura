@@ -1,0 +1,169 @@
+{
+ "stat": {
+  "phrases": 169,
+  "phraseOk": 165,
+  "replies": 75,
+  "replyOk": 71,
+  "flagOk": {
+   "NPL": 75,
+   "LIST": 73,
+   "TV": 75,
+   "CAUSE": 75,
+   "EXIST": 73,
+   "HONEST": 75,
+   "UNCERT": 75,
+   "PERM": 75,
+   "MEANQ": 75,
+   "ONEQ": 75,
+   "QUOTE": 75
+  },
+  "flagN": 75,
+  "flagTP": {
+   "NPL": 16,
+   "LIST": 5,
+   "TV": 40,
+   "CAUSE": 2,
+   "EXIST": 18,
+   "HONEST": 22,
+   "UNCERT": 7,
+   "PERM": 6,
+   "MEANQ": 6,
+   "ONEQ": 74,
+   "QUOTE": 7
+  },
+  "flagFP": {
+   "NPL": 0,
+   "LIST": 2,
+   "TV": 0,
+   "CAUSE": 0,
+   "EXIST": 0,
+   "HONEST": 0,
+   "UNCERT": 0,
+   "PERM": 0,
+   "MEANQ": 0,
+   "ONEQ": 0,
+   "QUOTE": 0
+  },
+  "flagFN": {
+   "NPL": 0,
+   "LIST": 0,
+   "TV": 0,
+   "CAUSE": 0,
+   "EXIST": 2,
+   "HONEST": 0,
+   "UNCERT": 0,
+   "PERM": 0,
+   "MEANQ": 0,
+   "ONEQ": 0,
+   "QUOTE": 0
+  },
+  "flagGold": {
+   "NPL": 16,
+   "LIST": 5,
+   "TV": 40,
+   "CAUSE": 2,
+   "EXIST": 20,
+   "HONEST": 22,
+   "UNCERT": 7,
+   "PERM": 6,
+   "MEANQ": 6,
+   "ONEQ": 74,
+   "QUOTE": 7
+  }
+ },
+ "conf": {
+  "NAME": {
+   "NAME": 21
+  },
+  "REST": {
+   "REST": 23
+  },
+  "QUESTION": {
+   "QUESTION": 20
+  },
+  "EXIST": {
+   "LIST": 2,
+   "EXIST": 18
+  },
+  "STEPQ": {
+   "STEPQ": 40
+  },
+  "UNCERT": {
+   "UNCERT": 8
+  },
+  "WAYS": {
+   "REST": 2
+  },
+  "LIST": {
+   "LIST": 5
+  },
+  "LIMIT": {
+   "LIMIT": 16
+  },
+  "CAUSE": {
+   "CAUSE": 2
+  },
+  "PERM": {
+   "PERM": 6
+  },
+  "MEANQ": {
+   "MEANQ": 6
+  }
+ },
+ "dis": [
+  {
+   "id": "A-8-2",
+   "i": 0,
+   "gold": "EXIST",
+   "meter": "LIST",
+   "text": "Ναι — υπάρχουν πλατφόρμες που δέχονται ακριβώς αυτό: χειροποίητα, χωρίς κατάστημα, με φωτογραφία και τιμή."
+  },
+  {
+   "id": "A-8-3",
+   "i": 0,
+   "gold": "EXIST",
+   "meter": "LIST",
+   "text": "Ναι — υπάρχουν πλατφόρμες που επιτρέπουν πώληση απευθείας, χωρίς δικό σου κατάστημα ή checkout."
+  },
+  {
+   "id": "A-14-2",
+   "i": 1,
+   "gold": "WAYS",
+   "meter": "REST",
+   "text": "Ένα κινητό με φυσικό φως αρκεί."
+  },
+  {
+   "id": "A-14-4",
+   "i": 0,
+   "gold": "WAYS",
+   "meter": "REST",
+   "text": "Αυτό μπορείς να το λύσεις μόνος σου με το κινητό σου — φως από παράθυρο, λευκό φόντο, αρκεί."
+  }
+ ],
+ "flagDis": [
+  {
+   "id": "A-8-2",
+   "flag": "LIST",
+   "gold": false,
+   "meter": true
+  },
+  {
+   "id": "A-8-2",
+   "flag": "EXIST",
+   "gold": true,
+   "meter": false
+  },
+  {
+   "id": "A-8-3",
+   "flag": "LIST",
+   "gold": false,
+   "meter": true
+  },
+  {
+   "id": "A-8-3",
+   "flag": "EXIST",
+   "gold": true,
+   "meter": false
+  }
+ ]
+}
