@@ -5,6 +5,7 @@
 //  (3) the real line of generateResponse, run on every flow: the old flow, Stage A before the root, Stage A after the root, each on and off the safety path — the note comes only in Stage A before the root, off the safety path.
 //  (4) where it sits in the per-turn part: at the start of the hard-constraint tier, right before the gates note — where, in the request, it stands right before the first-reply notes (the three notes between are empty whenever it is sent); the tail of the list and the Stage A marker, the last block, do not move; it is not one of the «families» that the collision logger counts (so lastFiredFamily, the coverage report and the escalation notes see no change).
 //  (5) it is sent from one place only: not in the crisis prompt, not in the closing prompt, not in the First-WHY prompt, not in the misfire-recovery prompt.
+//  (6) the tools that read the request: the stress tool labels it LAW_MONEY (background, not a strategy note), and the browser section LW is registered (whole series and --only LW).
 // The browser side (a real session, the request the model gets): scripts/e2e_stage_a.cjs, section LW.
 const fs = require('fs');
 const path = require('path');
@@ -89,6 +90,17 @@ assert('(5.1) describeLawMoneyNote( is called once (and defined once): not in th
 assert('(5.2) lawMoneyNoteDue( is called once (and defined once)', count(CODE, 'lawMoneyNoteDue(') === 2 && count(CODE, 'function lawMoneyNoteDue(') === 1);
 assert('(5.3) the text of the note is not in any of the fixed prompts: the core prompt, the crisis prompt and the closing prompt do not contain its opening sentence',
   typeof describe === 'function' && NOTE.length > 0 && ![raw.slice(_s, _e), raw.slice(raw.indexOf('const SYSTEM_SUPPORTIVE'), raw.indexOf('`;', raw.indexOf('const SYSTEM_SUPPORTIVE') + 30)), raw.slice(raw.indexOf('const SYSTEM_TERMINATION'), raw.indexOf('`;', raw.indexOf('const SYSTEM_TERMINATION') + 30))].some(p => p.includes('the free part has not reached a confirmed root, and the safety path is not active')));
+
+// ── (6) the tools that read the request: the stress tool names the note, and the browser section that proves it is wired in ──────────────────────────────────────────────
+// UPDATED (14/12/2026, before the implementation): added with the placement check (4.2) — test_e2e_stress_harness asserts that every note the app writes has a label; this asserts WHICH label, and that the note is background, never a strategy note.
+const SL = require(path.join(ROOT, 'scripts', 'e2e_stress_lib.cjs'));
+assert('(6.1) the stress tool labels the note LAW_MONEY (one label, read from the note\'s own opening), and a request that carries it names it — it does not fall to «?»',
+  NOTE.length > 0 && JSON.stringify(SL.noteLabels([{ type: 'text', text: 'PROMPT …', cache_control: { type: 'ephemeral' } }, { type: 'text', text: '\n' + NOTE + '\n[FREE PART: ENDS AT ROOT]\n' }])) === JSON.stringify(['LAW_MONEY', 'STAGE_A_MARKER']));
+assert('(6.2) LAW_MONEY is a background note: not a strategy note, not a suppressed one — a session that carries it on every round is not a «clash» for the stress report',
+  !SL.STRATEGY_NOTES.includes('LAW_MONEY') && !SL.SUPPRESSED_NOTES.includes('LAW_MONEY'));
+const E2E = fs.readFileSync(path.join(ROOT, 'scripts', 'e2e_stage_a.cjs'), 'utf8');
+assert('(6.3) the browser section LW is written, runs in the whole series and alone: «async function runMockLW()», «await runMockLW();» in the default sequence, «--only LW» in the dispatch, and the section list in the header',
+  count(E2E, 'async function runMockLW()') === 1 && count(E2E, '\n  await runMockLW(); //') === 1 && count(E2E, "opt('--only', '') === 'LW') await runMockLW();") === 1 && /--only [^\n]*\| LW\b/.test(E2E.split('\n').slice(0, 30).join('\n')));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
