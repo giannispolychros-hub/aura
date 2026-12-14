@@ -59,5 +59,14 @@ let genOk = false, genOut = '';
 try { genOut = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'gen_prompt_fingerprints.cjs'), '--check'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); genOk = true; } catch (e) { genOut = String(e.stdout || '') + String(e.stderr || ''); }
 assert('(5) node scripts/gen_prompt_fingerprints.cjs --check: api/aura.js is up to date with src/App.jsx (no hand edit, no regeneration needed)' + (genOk ? '' : ' — ' + genOut.trim().slice(0, 120)), genOk);
 
+// ── (6) the commit is a pure addition (added with the mechanical update of the older tests, 14/12/2026) ──────────────────────────────────────────────────────────────────────────────
+// The three changes of the commit, new → old, are the data file auratests/law_money_note_undo.json (the block of two functions, the two lines of the call site, the one line of the array). Each is in the file once and replaces nothing;
+// with them taken out src/App.jsx is the file of root-list ff227e1, byte for byte — so 15 lines were added and nothing else moved. The older tests that pin the whole file read this same list.
+const LM_UNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'law_money_note_undo.json'), 'utf8'));
+let lmBack = raw; for (const [nw, old] of LM_UNDO) lmBack = lmBack.split(nw).join(old);
+assert('(6) the three changes of the note (auratests/law_money_note_undo.json) are each in src/App.jsx exactly once, and none of them replaces anything: a pure addition', LM_UNDO.length === 3 && LM_UNDO.every(([nw, old]) => raw.split(nw).length === 2 && old === ''));
+assert('(6) … and with them taken out src/App.jsx is byte for byte the file of root-list ff227e1 (sha256 6a3536d3…): 15 lines added, none changed, none removed',
+  sha(lmBack) === '6a3536d3f2d272f48f98c55f890c7b8809744e47497442f789c311e76d6330ea' && raw.split('\n').length - lmBack.split('\n').length === 15);
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

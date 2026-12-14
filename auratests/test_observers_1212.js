@@ -162,8 +162,11 @@ assert('(6.9) the helpers and the hooks only COUNT: the functions have no consol
 }
 
 // ── (7) nothing else moved ──────────────────────────────────────────────────────────────────────────────────────────────────
+// UPDATED (14/12/2026, ⚑1, John): the file now also holds the three changes of the law-money note (auratests/law_money_note_undo.json: the block of two functions after stageAPreRootNotesHeld, the two lines of the call site in generateResponse, the one line of the dynamicSuffix array — a pure addition of 15 lines). They are taken out FIRST — the newest first — before all the others; what is left is the file the check reached before, so the check and its value are the same.
+const LUNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'law_money_note_undo.json'), 'utf8'));
 const UNDO = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'observers_undo.json'), 'utf8')); } catch (e) { return []; } })();
-let OLD = raw; for (const [nw, old] of UNDO) OLD = OLD.split(nw).join(old);
+let OLD = raw; for (const [nw, old] of LUNDO) OLD = OLD.split(nw).join(old);
+for (const [nw, old] of UNDO) OLD = OLD.split(nw).join(old);
 assert('(7.1) each of the ' + UNDO.length + ' changes of this commit is in src/App.jsx exactly once, and with them taken out src/App.jsx is byte for byte the file of α1 (sha256 fb498657…) — nothing else changed',
   UNDO.length === 6 && UNDO.every(([nw]) => count(raw, nw) === 1) && sha(OLD) === 'fb498657fbefd5e62899d26144d24475db48685e768b172a9d8d85581e492a28');
 { const lit = new Function('return `' + raw.slice(_s, _e) + '`;')();

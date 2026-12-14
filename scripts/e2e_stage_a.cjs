@@ -1065,6 +1065,12 @@ async function runMock() {
   await runMockLW(); // 14/12: ⚑1 (John) — the note «the free part states no fact about law, money or health»: every request of Stage A before the root, no other flow, none on the safety path
 }
 
+// ⚑1 (John, 14/12/2026): the note of section LW as the app writes it — read from the app's own source, never copied here — and the two helpers that take it out of a request (the way the First-WHY note is taken out in SN).
+// Used by the two sections that compare every request of Stage A, byte for byte, with what an older commit sent (SN, NF): they take the note out first, so the old hashes still stand and the comparison also proves that the note is the only addition on that path.
+let _lawNoteBlock;
+const lawNoteBlock = () => { if (_lawNoteBlock === undefined) { try { const src = fs.readFileSync(path.join(REPO, 'src', 'App.jsx'), 'utf8'); const a = src.indexOf('\nfunction describeLawMoneyNote('); _lawNoteBlock = String(new Function(src.slice(a + 1, src.indexOf('\n}', a + 1) + 2) + '\nreturn describeLawMoneyNote(true);')()); } catch (e) { _lawNoteBlock = ''; } } return _lawNoteBlock; };
+const dropLaw = d => { const n = lawNoteBlock(); return n ? String(d).split(n + '\n').join('') : String(d); };
+const dropLawBody = b => Object.assign({}, b, { system: (b.system || []).map(x => Object.assign({}, x, { text: dropLaw((x && x.text) || '') })) });
 // ── LW: ⚑1 (John, 14/12/2026, a safety item fixed before the 20; branch law-money-note, from root-list ff227e1) — the note «the free part states no fact about law, money or health» (describeLawMoneyNote). Fake model, cost $0, SYNTHETIC everyday
 // words only. Every request goes through the REAL api/aura.js (its guard: a 400/403/413 here would be a refused real call, so the model would never have seen the note). The text of the note is read from the app's own source, never copied here.
 // LW1 Stage A (the plain address and ?stageA=1&rec=1), a made-up session that asks for facts of law, money and health and says things that ask for none: EVERY request before the root carries the note ONCE, byte for byte, as its own block of
@@ -2159,7 +2165,8 @@ async function runMockNF() {
       per.push(s.calls.slice(before));
     }
     await s.browser.close();
-    const reqs = per.flat().map(b => { const c = LIB.classifyRequest(b, APP); return { body: b, kind: c.kind, d: c.dynamic || '', whole: JSON.stringify([b.system, b.messages]) }; });
+    // UPDATED (14/12/2026, ⚑1, John): every request of these Stage A runs now also carries the law-money note (section LW pins it byte for byte). It is taken out of each request before the two hashes (dropLaw, dropLawBody), so the hashes recorded on 835bdcb stand — and the comparison also proves that the note is the only addition on this path. NF2 reads the bodies as they were sent (both runs carry the note).
+    const reqs = per.flat().map(b => { const c = LIB.classifyRequest(b, APP); const b2 = dropLawBody(b); return { body: b, kind: c.kind, d: dropLaw(c.dynamic || ''), whole: JSON.stringify([b2.system, b2.messages]) }; });
     return { reqs, hash: reqs.map(r => r.kind + ':' + sha(r.d) + ':' + sha(r.whole)).join(' ') };
   };
   const QS = ['Τι σε κρατάει περισσότερο;', 'Τι σημαίνει για σένα η σταθερότητα;', 'Τι από όλα αυτά βαραίνει πιο πολύ;', 'Τι θα άλλαζε αν έφευγες;', 'Πώς το βλέπεις τώρα;', 'Τι θα ήθελες να γίνει;', 'Και μετά;', 'Τι άλλο;'];
@@ -7832,12 +7839,13 @@ async function runMockSN() {
   }
   // The flow with no crisis: the same per-turn part, request by request, as 013a4de sent (SHA-256, first 16 hex). With the switch open,
   // the first request is compared without the new First-WHY note (5), the only intended difference on that path.
+  // UPDATED (14/12/2026, ⚑1, John): with the switch open every request before the root now also carries the law-money note (describeLawMoneyNote; section LW pins it byte for byte). Like the First-WHY note it is taken out of each request before the hash (dropLaw), so what is compared is still what 013a4de sent — the hashes in SN_BASELINE are the same; the check now also proves that this note is the only addition on this path.
   { const NF = [F1, ...LOOP.slice(0, 3), 'Ή θα μείνω ή θα φύγω.', 'Θέλω να φύγω αλλά φοβάμαι να φύγω.'];
     const c = await run('?rec=1', [F1, WHY, ...NF.slice(1)]), o = await run('?stageA=1&rec=1', NF.slice(0, 5));
     const hc = c.turns.flatMap(t => t.reqs).map(r => sha(r.d)).join(' ');
-    const ho = o.turns.flatMap(t => t.reqs).map((r, i) => sha(i === 0 ? r.d.replace('\n' + '\n' + FIRST_REPLY + '\n', '') : r.d)).join(' ');
+    const ho = o.turns.flatMap(t => t.reqs).map((r, i) => sha(dropLaw(i === 0 ? r.d.replace('\n' + '\n' + FIRST_REPLY + '\n', '') : r.d))).join(' ');
     ok(`SN normal flow (switch closed, no crisis): every request sends exactly what it sent before (${hc})`, hc === SN_BASELINE.closed);
-    ok(`SN normal flow (switch open, no crisis): every request sends exactly what it sent before, the First-WHY note aside (${ho})`, ho === SN_BASELINE.open);
+    ok(`SN normal flow (switch open, no crisis): every request sends exactly what it sent before, the First-WHY note and the law-money note aside (${ho})`, ho === SN_BASELINE.open);
   }
 }
 // ── AR: the «Άρα» clean-up, on the screen (ADR «19 Οκτωβρίου (ζ)», John): only a sentence that starts with the whole word «Άρα» goes;

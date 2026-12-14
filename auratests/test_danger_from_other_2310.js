@@ -412,7 +412,8 @@ assert('(Κ) UNCHANGED by this item: the Stage A texts (no new text: the goodbye
   // UPDATED (2/11/2026, Thought Map phase 2): the Thought Map section (runMockTM) holds one danger and one crisis message on purpose — the
   // screen must not show in such a session and the box must stay in view — and is left out the same way
   // MERGED (2/11, branch candidate-tm, John): both kept — runMockSD and runMockTM are both left out
-  const withoutO5 = t => without('runMockTM')(without('runMockSD')(without('runMockCH')(without('runMockFL')(without('runMockNT')(without('runMockMF')(without('runMockFC')(without('runMockPZ')(without('runMockO5')(t)))))))));
+  // UPDATED (14/12/2026, ⚑1, John): the law-money section (runMockLW) holds one danger message on purpose too — a person who is hit: the note must be on the turn before it and on no turn from it on — and is left out the same way
+  const withoutO5 = t => without('runMockLW')(without('runMockTM')(without('runMockSD')(without('runMockCH')(without('runMockFL')(without('runMockNT')(without('runMockMF')(without('runMockFC')(without('runMockPZ')(without('runMockO5')(t))))))))));
   // UPDATED (24/10, Π3 step 2, the stress tool brought onto this branch): the stress tool's two danger-from-another sessions — 125
   // (risk: 'violence') and 126 (risk: 'child') — are meant to hold danger messages too, like runMockO5: left out, and checked below to
   // be CAUGHT; no other persona is left out

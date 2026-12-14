@@ -128,8 +128,9 @@ assert('CACHE: callAura still splits at the end of AURA_CORE_PERSONALITY, so the
 // ── 4. Code-side notes that push to a map or a step are silent while open ────
 assert('SILENCE: roadQuestionCtx and postMapCloseCtx are not sent with Stage A open',
   /stageAActive\.current \? '' : roadQuestionCtx/.test(SUFFIX) && /stageAActive\.current \? '' : postMapCloseCtx/.test(SUFFIX));
+// UPDATED (14/12/2026, ⚑1, John): the law-money note (lawMoneyCtx) stands in the list right after the two old-flow notes and right before gatesCtx; with the switch closed it is '' (lawMoneyNoteDue needs Stage A), so what is sent is the same; the names and the order of the old ones are the same (section LW, LW3, pins the closed switch on the screen).
 assert('SILENCE: with the switch closed they are sent exactly as before (same names, same order)',
-  /tensionCtx, stageAActive\.current \? '' : roadQuestionCtx,\s*stageAActive\.current \? '' : postMapCloseCtx,\s*gatesCtx/.test(SUFFIX));
+  /tensionCtx, stageAActive\.current \? '' : roadQuestionCtx,\s*stageAActive\.current \? '' : postMapCloseCtx,\s*lawMoneyCtx,\s*gatesCtx/.test(SUFFIX));
 assert('SILENCE: the Clarity + Ownership Scale gate (a step-stage measurement) is not pushed with Stage A open',
   /if \(!stageAActive\.current && concreteStepStated\.current && !outcomeScaleAsked\.current\) due\.push\('Clarity \+ Ownership Scale/.test(CODE) &&
   /scale: \(!stageAActive\.current && concreteStepStated\.current && !outcomeScaleAsked\.current\)/.test(CODE));

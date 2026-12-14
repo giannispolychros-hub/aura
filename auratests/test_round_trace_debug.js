@@ -204,9 +204,10 @@ const PINS = { trailingQuestionReplies: 'efc1f14f6a437d7c', userSaysDontKnowTwic
 assert('(7.1) the ROUND TYPE note, its limit of 5, the two-«δεν ξέρω» trigger, the readiness hold and the one-note rule are as in 144bd21, byte for byte (' + Object.keys(PINS).length + ' functions)',
   Object.keys(PINS).every(n => fnSrc(n) !== '' && sha(fnSrc(n)).slice(0, 16) === PINS[n]));
 assert('(7.2) … and the constants of the offer: its pace and its follow-up text are as in 144bd21', sha(constSrc('SPEAK_RIGHT_PARAMS')).slice(0, 16) === 'fee14e3b6afcc1ba' && sha(constSrc('SPEAK_RIGHT_FOLLOWUP_BODY')).slice(0, 16) === '1048e9b288b69b9a');
+// UPDATED (14/12/2026, ⚑1, John): the array holds one line more, «lawMoneyCtx,» (21 characters: 703 → 724), right before gatesCtx; with that one line taken out it is the array of 144bd21 again, byte for byte (703 characters, 43e0c9bd…; measured on the file with auratests/law_money_note_undo.json taken out). Only the length and the hash below moved (703→724, 43e0c9bd→08258d11); the check itself is the same.
 assert('(7.3) the way the request is made is as in 144bd21: the array of notes (dynamicSuffix) byte for byte, and the two lines that join it to the prompt and call the model stay side by side, untouched', T(() => {
   const a = raw.indexOf('const dynamicSuffix = ['), endMark = ".filter(Boolean).join('\\n');", b = raw.indexOf(endMark, a) + endMark.length;
-  return a > 0 && b - a === 703 && sha(raw.slice(a, b)).slice(0, 16) === '43e0c9bdcd4e2ff8' && raw.split('\n').filter(l => l.trim() === 'const system = basePrompt + dynamicSuffix;').length === 1 &&
+  return a > 0 && b - a === 724 && sha(raw.slice(a, b)).slice(0, 16) === '08258d111785b425' && raw.split('\n').filter(l => l.trim() === 'const system = basePrompt + dynamicSuffix;').length === 1 &&
     raw.includes('      const system = basePrompt + dynamicSuffix;\n      const rawTextWithTags = await callAura([...contextRefresh, ...msgs], system);\n'); }));
 assert('(7.3b) … and the final check and the write of the reply stay side by side, untouched (nothing between «displayText = _fk.content;» and the line that writes it)',
   raw.includes('displayText = _fk.content;\n      if (displayText.trim()) setMessages(prev => [...prev, { id: nextMsgId(), role: "assistant", content: displayText, msgMode: currentMode, ...(_methodLine ? { methodLine: true } : {}) }]);\n'));

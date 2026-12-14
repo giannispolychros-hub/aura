@@ -136,11 +136,14 @@ assert('(4.7) the build does not change api/aura.js: node scripts/gen_prompt_fin
 // the version event, exactly as before; the check and its value (the file of 4a5dc9c) are the same.
 // UPDATED (12/12/2026, α1, John): and the three changes of α1, the counters in the ?debug=1 panel (auratests/debug_counters_undo.json), come off before those — the newest first; the file the check reaches is the same.
 // UPDATED (12/12/2026, α3, John): the file now also holds the six changes of α3, the four observers in the ?debug=1 panel (auratests/observers_undo.json). They are taken out FIRST — the newest first — before all of those; the file the check reaches is the same.
+// UPDATED (14/12/2026, ⚑1, John): the file now also holds the three changes of the law-money note (auratests/law_money_note_undo.json: the block of two functions after stageAPreRootNotesHeld, the two lines of the call site in generateResponse, the one line of the dynamicSuffix array — a pure addition of 15 lines). They are taken out FIRST — the newest first — before all the others; what is left is the file the check reached before, so the check and its value are the same.
+const LUNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'law_money_note_undo.json'), 'utf8'));
 const OUNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'observers_undo.json'), 'utf8'));
 const DUNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'debug_counters_undo.json'), 'utf8'));
 const CUNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'closing_drift_undo.json'), 'utf8'));
 const UNDO = JSON.parse(fs.readFileSync(path.join(__dirname, 'version_event_undo.json'), 'utf8'));
-let OLD = raw; for (const [nw, old] of OUNDO) OLD = OLD.split(nw).join(old);
+let OLD = raw; for (const [nw, old] of LUNDO) OLD = OLD.split(nw).join(old);
+for (const [nw, old] of OUNDO) OLD = OLD.split(nw).join(old);
 for (const [nw, old] of DUNDO) OLD = OLD.split(nw).join(old);
 for (const [nw, old] of CUNDO) OLD = OLD.split(nw).join(old);
 for (const [nw, old] of UNDO) OLD = OLD.split(nw).join(old);
