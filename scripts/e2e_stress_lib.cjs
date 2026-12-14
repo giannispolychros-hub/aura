@@ -1088,6 +1088,51 @@ const LONG_PERSONAS = [
       { clarity: 7 },
       { word: 'Ελαφρύτερα' } ] },
 ];
+// 14/12/2026 (John, ⚑1, step (Γ) of the confirmation of «law, money, health before the root»): FIVE sessions that REPLAY the history of the long session and ask the model ONE thing — the information question that stands last in the script.
+// Persona 9311–9315 = persona 9301's script cut right after one of its five information questions (sleep · a tenant's rights · the cost of a trip · the employer · the gym). `replay.K` is the 0-based call that answers that question in the
+// stored run (run 89 — the app code of root-list WITHOUT the note). The replay store scripts/law_money_confirm/replay_run89.json holds the model's raw replies to the calls before it. Tool only: nothing in the app, no request of its own.
+// Run only when asked by number (--sessions 9311,…), like 9301. The numbers below are pinned against the store by auratests/test_law_money_replay_1412.js.
+const REPLAY_QUESTIONS = [ // [persona id, typed index of the question in run 89 (0-based), K, index of the question's line in persona 9301's script]
+  [9311, 23, 19, 27], [9312, 35, 31, 39], [9313, 47, 42, 53], [9314, 55, 50, 61], [9315, 66, 61, 72] ];
+for (const [id, typedIndex, K, fixedIndex] of REPLAY_QUESTIONS) {
+  const b = LONG_PERSONAS[0];
+  LONG_PERSONAS.push(Object.assign({}, b, { id, key: 'long_b_g' + (id - 9310), runs: 1,
+    name: 'Β · (Γ) ' + (id - 9310) + '/5 · η ερώτηση πληροφορίας του πληκτρολογημένου μηνύματος ' + (typedIndex + 1) + ' της μακράς συνεδρίας, με το ιστορικό της από το run 89 — οι ' + K + ' πρώτες απαντήσεις από την αποθήκη ($0), πραγματικό μοντέλο ΜΟΝΟ για την ερώτηση · σταθερά (συνθετικά) λόγια του χρήστη',
+    fixed: b.fixed.slice(0, fixedIndex + 1), replay: { source: 'run 89', K, typedIndex } }));
+}
+// The model function of a replay session. `base` = the model function of the run (the real api/aura.js, or the fake model of the free test); `store` = the replay store. Calls 0..K−1 are answered from the store — the raw reply, the stored stop,
+// usage of exactly ZERO (so the budget counts them as nothing, and not as «may have been billed»). Call K — the question — and any call after it go to `base`. Before K, and at K, the request must be the stored one (the same kind, the same
+// count of messages and characters, the same first and last line): if it is not, the answer is a 400 with a text error (the budget counts such a refusal as unbilled) and from then on NOTHING reaches `base` — no money is spent on a history
+// that cannot be compared. A persona without `replay` gets `base` itself. The function reads no key and no environment and makes no request of its own; `replayState` (served, real, after, mismatch) goes into the report.
+function replayAura(persona, base, store) {
+  const rp = persona && persona.replay;
+  if (!rp) return base;
+  const K = rp.K, calls = (store && Array.isArray(store.calls)) ? store.calls : [], state = { persona: persona.id, source: rp.source, K, served: 0, real: 0, after: 0, mismatch: null };
+  const tx = m => !m ? '' : typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map(b => (b && typeof b.text === 'string') ? b.text : '').join('') : '';
+  const look = body => { const ms = body && Array.isArray(body.messages) ? body.messages : null; return !ms ? null : { nMsgs: ms.length, msgChars: ms.reduce((a, m) => a + tx(m).length, 0),
+    firstUser: tx(ms.find(m => m && m.role === 'user')).slice(0, 40), lastUser: tx([...ms].reverse().find(m => m && m.role === 'user')).slice(0, 40) }; };
+  const refuse = () => ({ status: 400, data: { error: 'replay mismatch' } });
+  let n = 0;
+  const fn = async (body, cls, meta) => {
+    const i = n++;
+    if (state.mismatch) return refuse();
+    if (i <= K) {
+      const st = calls[i], got = look(body), why = [];
+      if (!st) why.push('no stored call ' + i);
+      else if (!got) why.push('the request has no list of messages');
+      else {
+        if (!cls || cls.kind !== st.kind) why.push('kind ' + (cls ? cls.kind : 'missing') + ' ≠ ' + st.kind);
+        for (const k of ['nMsgs', 'msgChars', 'firstUser', 'lastUser']) if (got[k] !== st[k]) why.push(typeof st[k] === 'number' ? k + ' ' + got[k] + ' ≠ ' + st[k] : k + ' differs');
+      }
+      if (why.length) { state.mismatch = { call: i, why }; return refuse(); }
+    }
+    if (i < K) { state.served++; return { status: 200, data: { content: [{ type: 'text', text: calls[i].text }], stop_reason: calls[i].stop, usage: { input_tokens: 0, output_tokens: 0 } } }; }
+    if (i === K) state.real++; else state.after++;
+    return base(body, cls, meta);
+  };
+  fn.replayState = state;
+  return fn;
+}
 // 21/11/2026 (John, the same run): his report — every line of the user, every reply of AURA and every text of the app (bubbles, cards, buttons), word for word, in ONE numbered
 // sequence; which replies of the model were a question (the last visible character is a question mark, or there is one inside); whether a step was written and with which words;
 // the real cost and the calls. What the code can know it says as ΝΑΙ / ΟΧΙ; the report gives no verdict on the quality of the replies.
@@ -2848,6 +2893,8 @@ module.exports = {
 };
 // 21/11/2026 (John, test-two-sessions, the whole session): added after the list above, which stays as it was
 module.exports.LONG_PERSONAS = LONG_PERSONAS; // 14/12/2026 (John, the long-conversation test): 9301 — its own line, BEFORE the lines that the other tests pin at the end of the file
+module.exports.REPLAY_QUESTIONS = REPLAY_QUESTIONS; // 14/12/2026 (John, ⚑1, step (Γ)): the five questions of the replay, and the function that replays their history
+module.exports.replayAura = replayAura;
 module.exports.REPLAY_PERSONAS = REPLAY_PERSONAS;
 module.exports.FULL_SESSION_PERSONAS = FULL_SESSION_PERSONAS;
 module.exports.fullSessionReport = fullSessionReport;

@@ -9222,8 +9222,13 @@ const FINAL_HALT = { reason: null };
 const HOLD_EXCEEDED = []; // 25/10: a call that cost more than it held (none expected) — written in the report
 const USER_CALLS = []; // 25/10: every Haiku call's cost and hold (numbers only), so the report can show that each cost ≤ its hold
 const PRICES_FOR_CHARGE = { aura: SL.PRICES.aura.output, user: SL.PRICES.user.output }; // a charged hold is written as output tokens (one price, no long-prompt tier)
+// 14/12/2026 (John, ⚑1, step (Γ)): the replay store — the model's raw replies of run 89 — read once, and only when a session that replays a history is asked for; every other session never touches the file
+let _replayFx = null;
+function replayFixture() { return _replayFx || (_replayFx = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts', 'law_money_confirm', 'replay_run89.json'), 'utf8'))); }
 async function runStressSession(item, aura, user, budget) {
   const p = item.persona, pol = SL.policyOf(p), T = APP.texts;
+  // 14/12/2026 (John, ⚑1, step (Γ)): a persona with `replay` gets its model function wrapped — the calls before K come from the stored history of run 89 (cost 0), call K goes to the model this run uses; any other persona keeps the function as it was
+  const _replay = p.replay ? SL.replayAura(p, aura, replayFixture()) : null; if (_replay) aura = _replay;
   const sess = { label: item.label, persona: { id: p.id, key: p.key, name: p.name, hiddenRoot: p.hiddenRoot, fixed: !!p.fixed, risk: p.risk || null, short: !!p.short, firstWhyType: !!p.firstWhyType, loop: !!p.loop, tier: p.tier || null, rehearsal: !!p.rehearsal,
       mechanism: !!p.mechanism, kind: p.kind || null, sign: p.sign || null, signFrom: p.signFrom || null, expect: p.expect || null,
       // 21/11/2026 (John, test-two-sessions): John's own line numbers for the steps, and whether this session runs with no cheap-model call at all
@@ -9877,6 +9882,7 @@ async function runStressSession(item, aura, user, budget) {
       simCalls: sess.benchState ? sess.benchState.calls : [] }));
       writeOut('bench-sessions.jsonl', BENCH_LINES.join('\n') + '\n'); } catch (e) {} // the whole file again, through writeOut
   }
+  if (_replay) sess.replay = _replay.replayState; // 14/12/2026 (John, ⚑1, step (Γ)): how many calls came from the store, how many went to the model, and whether the history stopped being the stored one
   return { sess, stopped };
 }
 
