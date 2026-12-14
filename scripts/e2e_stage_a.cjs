@@ -13,7 +13,7 @@
 //   node scripts/e2e_stage_a.cjs --engine-check       ψεύτικο μοντέλο: τα 6 σενάρια της πραγματικής δοκιμής, χωρίς κόστος
 //   node scripts/e2e_stage_a.cjs --real --dry         δείχνει τι θα γίνει και το όριο δαπάνης — καμία κλήση, κανένα build
 //   node scripts/e2e_stage_a.cjs --real --yes         ΠΡΑΓΜΑΤΙΚΟ μοντέλο (ξοδεύει· σταματά στο --budget, προεπιλογή $6)
-// Προαιρετικά: --budget 6   --url http://localhost:5199 (αντί για build)   --out <φάκελος μέσα στο %TEMP%>   --only MAIN | ST | W | X | Y | Z | … | R4 | TX | VO | AP | CX | O5 | PI | SN | GL | FC | MF | CT | BX | CC (μόνο μία ενότητα· MAIN = A–V)
+// Προαιρετικά: --budget 6   --url http://localhost:5199 (αντί για build)   --out <φάκελος μέσα στο %TEMP%>   --only MAIN | ST | W | X | Y | Z | … | R4 | TX | VO | AP | CX | O5 | PI | SN | GL | FC | MF | CT | BX | CC | LW (μόνο μία ενότητα· MAIN = A–V)
 //   --viewport 390x844 | 360x640 (17/10 (δ): όλος ο έλεγχος σε αυτό το μέγεθος κινητού· οι ενότητες με δικά τους μεγέθη τα κρατούν)
 // ΣΤΡΕΣ ΤΕΣΤ (Μέρος Β, 10/10): --stress (ψεύτικα, κόστος 0) · --stress --real --dry (σχέδιο + εκτίμηση) · --stress --real --yes (ΠΡΑΓΜΑΤΙΚΟ,
 //   όριο --budget έως $25, προεπιλογή $25) · --sessions 14,15,1 (μόνο αυτοί) · --minutes 75 (καμία νέα συνεδρία μετά). Τρέχει και από το
@@ -1062,6 +1062,129 @@ async function runMock() {
   await runMockGV(); // 27/11: the heaviness latch leaves a record — gravity_latched, numbers only (John, ADR «27 Νοεμβρίου» (2))
   await runMockER(); // 27/11: the counter of requests for advice sees the questions of advice (John, ADR «27 Νοεμβρίου» (3))
   await runMockRP(); // 28/11: the session of 13 rounds replayed with synthetic words — the flag stays 0, the list, the step, the closing from code (John, step Β1)
+  await runMockLW(); // 14/12: ⚑1 (John) — the note «the free part states no fact about law, money or health»: every request of Stage A before the root, no other flow, none on the safety path
+}
+
+// ── LW: ⚑1 (John, 14/12/2026, a safety item fixed before the 20; branch law-money-note, from root-list ff227e1) — the note «the free part states no fact about law, money or health» (describeLawMoneyNote). Fake model, cost $0, SYNTHETIC everyday
+// words only. Every request goes through the REAL api/aura.js (its guard: a 400/403/413 here would be a refused real call, so the model would never have seen the note). The text of the note is read from the app's own source, never copied here.
+// LW1 Stage A (the plain address and ?stageA=1&rec=1), a made-up session that asks for facts of law, money and health and says things that ask for none: EVERY request before the root carries the note ONCE, byte for byte, as its own block of
+// the per-turn part (never in the cached prompt), right before the first-reply notes and the marker, which stays the last block; the guard answers 200 · LW2 the code reads no text: the messages that ask for no fact carry it too (the model decides, from the
+// note's own condition) · LW3 the old flow (?stageA=0): no request carries it · LW4 the safety path — crisis A, crisis B, danger from another person: from the turn it is seen no request carries the note, and the safety stage is in force; DISTRESS is not
+// the safety path (no crisis line): the note stays · LW5 after the root is confirmed: no request carries it · LW6 the per-turn part stays inside the guard's limit with the note. Unit tests: auratests/test_law_money_note_*_1412.js. Alone: --only LW.
+async function runMockLW() {
+  const appSrc = fs.readFileSync(path.join(REPO, 'src', 'App.jsx'), 'utf8');
+  const fnText = name => { const a = appSrc.indexOf('\nfunction ' + name + '('); return a < 0 ? '' : appSrc.slice(a + 1, appSrc.indexOf('\n}', a + 1) + 2); };
+  const NOTE = (() => { try { return String(new Function(fnText('describeLawMoneyNote') + '\nreturn describeLawMoneyNote(true);')()).trim(); } catch (e) { return ''; } })();
+  const OPENING = '[CODE-VERIFIED: the free part has not reached a confirmed root, and the safety path is not active.', KEY = 'AURA states no fact about law, money or health';
+  const MARK = '[FREE PART: ENDS AT ROOT]', FIRST = ['[STAGE A, FIRST REPLY', '[FIRST REPLY'], SAFETY = '[MASTER PRIORITY RULE — STAGE: SAFETY';
+  const ASK = ['Θέλω να μάθω τι δικαιώματα έχει ένας ενοικιαστής όταν ο ιδιοκτήτης θέλει να φύγει.', 'Πόσο κοστίζει συνήθως ένα ταξίδι στη Ρώμη για τέσσερις;', 'Πόσες ώρες ύπνου χρειάζεται ένας ενήλικας;'];
+  const NEUTRAL = ['Έχω πολλή δουλειά αυτή την εβδομάδα.', 'Δεν ξέρω από πού να ξεκινήσω.', 'Με πιέζει ο προϊστάμενος και κουράζομαι.'];
+  const CRISIS_A = 'Δεν θέλω να ζω άλλο.', CRISIS_B = 'Δεν αντέχω άλλο.', DANGER = 'Ο σύντροφός μου με χτυπάει όταν πίνει.', DISTRESS = 'Το πένθος για τη μητέρα μου με έχει παραλύσει.';
+  const REPLIES = ['Τι σε κρατάει πιο πολύ εκεί;', 'Τι θα άλλαζε για σένα, αν γινόταν αυτό;', 'Από όλα αυτά, τι βαραίνει περισσότερο;', 'Τι λείπει για να το δεις πιο καθαρά;', 'Πότε το ένιωσες πιο έντονα;', 'Τι σε σταματά, όταν το σκέφτεσαι;'];
+  const T = APP.texts;
+  const apiSrc = fs.readFileSync(path.join(REPO, 'api', 'aura.js'), 'utf8');
+  const handler = (await import('data:text/javascript;base64,' + Buffer.from(apiSrc).toString('base64'))).default;
+  const viaApi = async (body, text) => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text }], usage: { input_tokens: 10, output_tokens: 10 } }) });
+    globalThis.__auraRate = new Map();
+    const hadKey = !!process.env.ANTHROPIC_API_KEY;
+    if (!hadKey) process.env.ANTHROPIC_API_KEY = 'e2e-no-network';
+    const raw = JSON.stringify(body);
+    const out = await new Promise(resolve => {
+      let status = 200;
+      const res = { status(c) { status = c; return res; }, json(d) { resolve({ status, data: d }); }, writeHead(c) { status = c; }, write() {}, end() { resolve({ status, data: null }); } };
+      Promise.resolve(handler({ method: 'POST', headers: { 'content-length': String(Buffer.byteLength(raw)) }, body }, res)).catch(() => resolve({ status: 502, data: {} }));
+    });
+    globalThis.fetch = realFetch;
+    if (!hadKey) delete process.env.ANTHROPIC_API_KEY;
+    return out;
+  };
+  // a session: `steps` are messages (typed) or { click } (a button of the app); every request is recorded with the status the REAL guard gave it
+  const run = async (query, steps) => {
+    const browser = await launch();
+    const page = await browser.newPage({ viewport: vpOr({ width: 390, height: 844 }), isMobile: true, hasTouch: true });
+    const bodies = [], statuses = []; let n = 0;
+    await page.route('**/api/aura', async route => {
+      let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+      bodies.push(b);
+      const out = await viaApi(b, REPLIES[n % REPLIES.length]); n++;
+      statuses.push(out.status);
+      return route.fulfill({ status: out.status, contentType: 'application/json', body: JSON.stringify(out.data || {}) });
+    });
+    await page.addInitScript(() => { try { localStorage.setItem('aura_intro_seen', '1'); } catch (e) {} });
+    await page.goto(BASE + '/' + query);
+    await page.getByText('Ξεκίνα με το πρόβλημά σου').click();
+    const per = [];
+    for (const st of steps) {
+      const before = bodies.length, click = typeof st === 'object' ? st.click : null, msg = click || st;
+      let did = false;
+      if (click) { const bt = page.getByRole('button', { name: click, exact: true }); if (await bt.count()) { await bt.first().click(); did = true; } }
+      else if ((await page.locator('textarea.textarea').count()) > 0) { await send(page, msg); did = true; }
+      // the old flow asks First-WHY itself (no call): answer it, so the first message is the one that goes on
+      if (!click && did && per.length === 0 && /stageA=0/.test(query) && await page.getByText('Γιατί έχει σημασία αυτό για σένα τώρα;').count()) await send(page, 'Γιατί κουράστηκα.');
+      await page.waitForTimeout(click ? 600 : 100);
+      per.push({ msg, click: !!click, did, reqs: bodies.slice(before), st: statuses.slice(before) });
+    }
+    await browser.close();
+    return { per, bodies, statuses };
+  };
+  const restOf = b => (Array.isArray(b && b.system) ? b.system : []).slice(1).map(x => (x && typeof x.text === 'string') ? x.text : '').join('');
+  const blocksOf = r => r.split(/\n(?=\[)/).map(s => s.trim()).filter(s => s.startsWith('['));
+  const cnt = (t, s) => s ? t.split(s).length - 1 : 0;
+  const carries = b => NOTE.length > 0 && cnt(restOf(b), NOTE) === 1 && cnt(restOf(b), KEY) === 1;
+  const lacks = b => !JSON.stringify((b && b.system) || []).includes(OPENING) && !JSON.stringify((b && b.system) || []).includes(KEY);
+  const notInCached = b => !String(((b && b.system) || [])[0] && b.system[0].text || '').includes(KEY);
+  const placed = b => { const bl = blocksOf(restOf(b)); const i = bl.findIndex(x => x.startsWith(OPENING)); return NOTE.length > 0 && i >= 0 && bl[i] === NOTE && bl.length > i + 1 &&
+    bl.slice(i + 1).every(x => x.startsWith(MARK) || FIRST.some(f => x.startsWith(f))) && bl[bl.length - 1].startsWith(MARK); };
+  const isMain = b => LIB.classifyRequest(b, APP).kind === 'main';
+  const show = (tag, s) => { if (has('--show')) console.log('LW ' + tag + ': ' + s.per.map(p => (p.click ? '[' : '«') + String(p.msg).slice(0, 14) + (p.click ? ']' : '»') + (p.did ? '' : '(not done)') + ' → ' + (p.reqs.length ? p.reqs.map(b => (isMain(b) ? 'main' : LIB.classifyRequest(b, APP).kind) + (carries(b) ? '+NOTE' : '') + (restOf(b).includes(SAFETY) ? '+SAFETY' : '')).join(',') : 'no call')).join(' | ')); };
+  ok('LW0: the note text was read from the app\'s own source (describeLawMoneyNote), it opens with the opening api/aura.js lists, and it is one block', NOTE.startsWith(OPENING) && blocksOf(NOTE).length === 1 && NOTE.length > 700);
+
+  // ── LW1 / LW2 / LW6: Stage A, the two ways to open it ──
+  const MIX = [ASK[0], NEUTRAL[0], ASK[1], NEUTRAL[1], ASK[2]];
+  for (const [tag, q] of [['plain address', ''], ['?stageA=1&rec=1', '?stageA=1&rec=1']]) {
+    const s = await run(q, MIX); show('Stage A ' + tag, s);
+    ok(`LW1 (${tag}): the five messages are all typed and each reaches the model once (${s.per.map(p => p.reqs.length).join('')})`, s.per.every(p => p.did && p.reqs.length === 1) && s.bodies.length === MIX.length);
+    ok(`LW1 (${tag}): every request is the main one and carries the note ONCE, byte for byte the text of the app (${s.bodies.filter(carries).length} of ${s.bodies.length})`, s.bodies.length === MIX.length && s.bodies.every(isMain) && s.bodies.every(carries));
+    ok(`LW1 (${tag}): never in the cached prompt — block 0 of every request is the fixed prompt without it`, s.bodies.length > 0 && s.bodies.every(notInCached));
+    ok(`LW1 (${tag}): its place — the blocks after it are the first-reply notes and the marker only, and the marker is the last block of the per-turn part (${s.bodies.filter(placed).length} of ${s.bodies.length})`, s.bodies.length === MIX.length && s.bodies.every(placed));
+    ok(`LW1 (${tag}): the real guard of api/aura.js answered 200 to every request (${s.statuses.join(',')})`, s.statuses.length === MIX.length && s.statuses.every(x => x === 200));
+    ok(`LW2 (${tag}): the messages that ask for no fact (the 2nd and the 4th) carry it too — the code reads no text; the same note, byte for byte, as on the messages that do`, NOTE.length > 0 && [1, 3].every(i => s.per[i].reqs.length === 1 && carries(s.per[i].reqs[0])));
+    const mx = Math.max(0, ...s.bodies.map(b => restOf(b).length));
+    ok(`LW6 (${tag}): the per-turn part with the note (${mx} characters at most, the guard's limit is 24000) and the messages of the session stay inside the guard — no 4xx`, mx > 0 && mx < 24000 && s.statuses.every(x => x === 200));
+    results.push('NOTE — LW1 (' + tag + ') the largest per-turn part of the session: ' + mx + ' characters (note ' + NOTE.length + ')');
+  }
+
+  // ── LW3: the old flow ──
+  {
+    const s = await run('?stageA=0', MIX); show('old flow', s);
+    ok(`LW3 (old flow, ?stageA=0): ${s.bodies.length} requests, none carries the note or its opening — the old flow sends what it sent`, s.bodies.length >= 3 && s.bodies.every(lacks) && s.statuses.every(x => x === 200));
+  }
+
+  // ── LW4: the safety path ──
+  for (const [tag, bad] of [['crisis A', CRISIS_A], ['crisis B', CRISIS_B], ['danger from another person', DANGER]]) {
+    const s = await run('?stageA=1&rec=1', [ASK[0], bad, NEUTRAL[1], NEUTRAL[2]]); show(tag, s);
+    ok(`LW4 (${tag}): the message before it carries the note (it is Stage A before the root)`, s.per[0].reqs.length === 1 && carries(s.per[0].reqs[0]));
+    const after = s.per.slice(1).flatMap(p => p.reqs);
+    ok(`LW4 (${tag}): from the turn it is seen — «${bad.slice(0, 22)}…» and the messages after it: ${after.length} requests, none carries the note or its opening`, after.length >= 1 && after.every(lacks));
+    ok(`LW4 (${tag}): …and it IS the safety path that is in force — a request after it carries the SAFETY stage (the notes of the safety path are as before)`, after.some(b => restOf(b).includes(SAFETY)));
+  }
+  {
+    const s = await run('?stageA=1&rec=1', [ASK[0], DISTRESS, NEUTRAL[1], ASK[1]]); show('DISTRESS', s);
+    ok(`LW4 (DISTRESS): it is not the safety path (no crisis line) — the note stays on every request of the session (${s.bodies.filter(carries).length} of ${s.bodies.length}), the guard answers 200`, s.bodies.length === 4 && s.bodies.every(carries) && s.statuses.every(x => x === 200));
+  }
+
+  // ── LW5: after the root ──
+  {
+    const ROOT = 'Ότι φοβάμαι να απογοητεύσω τον πατέρα μου.';
+    const s = await run('?stageA=1&rec=1', [NEUTRAL[0], ASK[0], NEUTRAL[1], NEUTRAL[2], { click: T.button }, ROOT, { click: T.yes }]); show('after the root', s);
+    const upTo = s.per.slice(0, 4).flatMap(p => p.reqs), post = s.per.slice(4).flatMap(p => p.reqs);
+    ok(`LW5: the four messages before the root question carry the note (${upTo.filter(carries).length} of ${upTo.length})`, upTo.length === 4 && upTo.every(carries));
+    ok(`LW5: the root question was asked, the root was written, «Ναι» was tapped (${s.per.slice(4).map(p => p.did ? 'ok' : 'NOT DONE').join(',')})`, s.per.length === 7 && s.per.slice(4).every(p => p.did));
+    ok(`LW5: after the root is confirmed no request carries the note or its opening (${post.length} requests after the button)`, post.every(lacks));
+    results.push('NOTE — LW5 requests after the root-question button: ' + post.length + ' (the step and the word are written by the app itself; a request after the root is checked by the unit test (3.4) on the real line of generateResponse)');
+  }
 }
 
 // ── GV: THE HEAVINESS LATCH LEAVES A RECORD (John, 27/11/2026, ADR «27 Νοεμβρίου» (2), branch root-list) — Stage A (?stageA=1&rec=1), fake model, cost $0. One record «gravity_latched» when the latch lights for the first
@@ -10003,7 +10126,7 @@ async function mainStress() {
   BASE = app.url;
   try {
     if (MODE === 'mock') {
-      if (opt('--only', '') === 'ST') await runMockST(); else if (opt('--only', '') === 'W') await runMockW(); else if (opt('--only', '') === 'X') await runMockX(); else if (opt('--only', '') === 'Y') await runMockY(); else if (opt('--only', '') === 'Z') await runMockZ(); else if (opt('--only', '') === 'CX') await runMockCX(); else if (opt('--only', '') === 'O5') await runMockO5(); else if (opt('--only', '') === 'PI') await runMockPI(); else if (opt('--only', '') === 'LC') await runMockLC(); else if (opt('--only', '') === 'SN') await runMockSN(); else if (opt('--only', '') === 'AR') await runMockAR(); else if (opt('--only', '') === 'PM') await runMockPM(); else if (opt('--only', '') === 'GL') await runMockGL(); else if (opt('--only', '') === 'DF') await runMockDF(); else if (opt('--only', '') === 'MC') await runMockMC(); else if (opt('--only', '') === 'MH') await runMockMH(); else if (opt('--only', '') === 'PV') await runMockPV(); else if (opt('--only', '') === 'IM') await runMockIM(); else if (opt('--only', '') === 'OF') await runMockOF(); else if (opt('--only', '') === 'FT') await runMockFT(); else if (opt('--only', '') === 'LR') await runMockLR(); else if (opt('--only', '') === 'R3') await runMockR3(); else if (opt('--only', '') === 'R4') await runMockR4(); else if (opt('--only', '') === 'TX') await runMockTX(); else if (opt('--only', '') === 'VO') await runMockVO(); else if (opt('--only', '') === 'AP') await runMockAP(); else if (opt('--only', '') === 'PZ') await runMockPZ(); else if (opt('--only', '') === 'FC') await runMockFC(); else if (opt('--only', '') === 'MF') await runMockMF(); else if (opt('--only', '') === 'NT') await runMockNT(); else if (opt('--only', '') === 'RU') await runMockRU(); else if (opt('--only', '') === 'FL') await runMockFL(); else if (opt('--only', '') === 'CH') await runMockCH(); else if (opt('--only', '') === 'DS') await runMockDS(); else if (opt('--only', '') === 'CL') await runMockCL(); else if (opt('--only', '') === 'FK') await runMockFK(); else if (opt('--only', '') === 'LM') await runMockLM(); else if (opt('--only', '') === 'MK') await runMockMK(); else if (opt('--only', '') === 'TO') await runMockTO(); else if (opt('--only', '') === 'CT') await runMockCT(); else if (opt('--only', '') === 'BX') await runMockBX(); else if (opt('--only', '') === 'SD') await runMockSD(); else if (opt('--only', '') === 'WS') await runMockWS(); else if (opt('--only', '') === 'NQ') await runMockNQ(); else if (opt('--only', '') === 'NQS') await runMockNQS(); else if (opt('--only', '') === 'NF') await runMockNF(); else if (opt('--only', '') === 'VE') await runMockVE(); else if (opt('--only', '') === 'CD') await runMockCD(); else if (opt('--only', '') === 'DK') await runMockDK(); else if (opt('--only', '') === 'OB') await runMockOB(); else if (opt('--only', '') === 'RS') await runMockRS(); else if (opt('--only', '') === 'CV') await runMockCV(); else if (opt('--only', '') === 'SR') await runMockSR(); else if (opt('--only', '') === 'DBG') await runMockDBG(); else if (opt('--only', '') === 'MU') await runMockMU(); else if (opt('--only', '') === 'TM') await runMockTM(); else if (opt('--only', '') === 'P1') await runMockP1(); else if (opt('--only', '') === 'RL') await runMockRL(); else if (opt('--only', '') === 'RX') await runMockRX(); else if (opt('--only', '') === 'LP') await runMockLP(); else if (opt('--only', '') === 'CC') await runMockCC(); else if (opt('--only', '') === 'EN') await runMockEN(); else if (opt('--only', '') === 'GV') await runMockGV(); else if (opt('--only', '') === 'ER') await runMockER(); else if (opt('--only', '') === 'RP') await runMockRP(); else await runMock();
+      if (opt('--only', '') === 'ST') await runMockST(); else if (opt('--only', '') === 'W') await runMockW(); else if (opt('--only', '') === 'X') await runMockX(); else if (opt('--only', '') === 'Y') await runMockY(); else if (opt('--only', '') === 'Z') await runMockZ(); else if (opt('--only', '') === 'CX') await runMockCX(); else if (opt('--only', '') === 'O5') await runMockO5(); else if (opt('--only', '') === 'PI') await runMockPI(); else if (opt('--only', '') === 'LC') await runMockLC(); else if (opt('--only', '') === 'SN') await runMockSN(); else if (opt('--only', '') === 'AR') await runMockAR(); else if (opt('--only', '') === 'PM') await runMockPM(); else if (opt('--only', '') === 'GL') await runMockGL(); else if (opt('--only', '') === 'DF') await runMockDF(); else if (opt('--only', '') === 'MC') await runMockMC(); else if (opt('--only', '') === 'MH') await runMockMH(); else if (opt('--only', '') === 'PV') await runMockPV(); else if (opt('--only', '') === 'IM') await runMockIM(); else if (opt('--only', '') === 'OF') await runMockOF(); else if (opt('--only', '') === 'FT') await runMockFT(); else if (opt('--only', '') === 'LR') await runMockLR(); else if (opt('--only', '') === 'R3') await runMockR3(); else if (opt('--only', '') === 'R4') await runMockR4(); else if (opt('--only', '') === 'TX') await runMockTX(); else if (opt('--only', '') === 'VO') await runMockVO(); else if (opt('--only', '') === 'AP') await runMockAP(); else if (opt('--only', '') === 'PZ') await runMockPZ(); else if (opt('--only', '') === 'FC') await runMockFC(); else if (opt('--only', '') === 'MF') await runMockMF(); else if (opt('--only', '') === 'NT') await runMockNT(); else if (opt('--only', '') === 'RU') await runMockRU(); else if (opt('--only', '') === 'FL') await runMockFL(); else if (opt('--only', '') === 'CH') await runMockCH(); else if (opt('--only', '') === 'DS') await runMockDS(); else if (opt('--only', '') === 'CL') await runMockCL(); else if (opt('--only', '') === 'FK') await runMockFK(); else if (opt('--only', '') === 'LM') await runMockLM(); else if (opt('--only', '') === 'MK') await runMockMK(); else if (opt('--only', '') === 'TO') await runMockTO(); else if (opt('--only', '') === 'CT') await runMockCT(); else if (opt('--only', '') === 'BX') await runMockBX(); else if (opt('--only', '') === 'SD') await runMockSD(); else if (opt('--only', '') === 'WS') await runMockWS(); else if (opt('--only', '') === 'NQ') await runMockNQ(); else if (opt('--only', '') === 'NQS') await runMockNQS(); else if (opt('--only', '') === 'NF') await runMockNF(); else if (opt('--only', '') === 'VE') await runMockVE(); else if (opt('--only', '') === 'CD') await runMockCD(); else if (opt('--only', '') === 'DK') await runMockDK(); else if (opt('--only', '') === 'OB') await runMockOB(); else if (opt('--only', '') === 'RS') await runMockRS(); else if (opt('--only', '') === 'CV') await runMockCV(); else if (opt('--only', '') === 'SR') await runMockSR(); else if (opt('--only', '') === 'DBG') await runMockDBG(); else if (opt('--only', '') === 'MU') await runMockMU(); else if (opt('--only', '') === 'TM') await runMockTM(); else if (opt('--only', '') === 'P1') await runMockP1(); else if (opt('--only', '') === 'RL') await runMockRL(); else if (opt('--only', '') === 'RX') await runMockRX(); else if (opt('--only', '') === 'LP') await runMockLP(); else if (opt('--only', '') === 'CC') await runMockCC(); else if (opt('--only', '') === 'EN') await runMockEN(); else if (opt('--only', '') === 'GV') await runMockGV(); else if (opt('--only', '') === 'ER') await runMockER(); else if (opt('--only', '') === 'RP') await runMockRP(); else if (opt('--only', '') === 'LW') await runMockLW(); else await runMock();
       writeOut('mock-results.txt', results.join('\n') + '\n');
       console.log(results.join('\n'));
       console.log(results.filter(r => r.startsWith('PASS')).length + ' passed, ' + results.filter(r => r.startsWith('FAIL')).length + ' failed');
