@@ -2292,6 +2292,8 @@ const NOTE_LABELS = [
   [/^\[CODE-VERIFIED: this reply may say back a connection between things the user gave/, 'SPEAK_RIGHT'],
   [/^\[CODE-VERIFIED: the previous reply of yours was sent with a permission to say back a connection/, 'SPEAK_RIGHT_FOLLOWUP'],
   [/^\[CODE-VERIFIED: this reply must not end with a question/, 'ROUND_TYPE'], // «συνομιλία v1», commit 3
+  // ⚑1 (John, 14/12/2026): the note «the free part states no fact about law, money or health» — Stage A before the root, every turn off the safety path. A BACKGROUND note (not in STRATEGY_NOTES): it is on every such round, so it is never a clash.
+  [/^\[CODE-VERIFIED: the free part has not reached a confirmed root, and the safety path is not active\./, 'LAW_MONEY'],
 ];
 // The notes that steer the strategy. The others are background: the stage, the marker, counts, the first-reply floor — and, in Stage A,
 // GATES (sent from the 3rd round on while Anchors / Stakes are «due») and LAST_FAMILY (from the 5th: it names the family that came last

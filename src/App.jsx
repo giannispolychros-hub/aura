@@ -1487,6 +1487,18 @@ function informationModeNoteDue(active, safetyPath, stageAPreRoot) {
 function stageAPreRootNotesHeld(stageAActive, rootConfirmed, safetyPath) {
   return stageAActive === true && rootConfirmed !== true && safetyPath !== true;
 }
+// ⚑1 (John, 14/12/2026, a safety item fixed BEFORE the 20; Constitution §0.1 «no facts about law or money», §5 no techniques for health; plan (ii) of the report of 13/12): in Stage A before a confirmed root, off the safety path,
+// EVERY turn carries one note: the free part states no fact about law, money or health, and the rules of the fixed prompt that point the other way (the ten it names) yield to it. It is worded as a condition and the MODEL reads the
+// message — the code looks at no text (no regular expression, no detector): lawMoneyNoteDue reads three states and anything unknown is «no note». The fixed prompt, line 912, line 924, api/aura.js and the safety code are not touched;
+// the note begins with an opening that api/aura.js already lists, so the guard takes it. The old flow, Stage A after the root, the crisis turn, every turn after the crisis line and danger from another person: no note.
+// auratests/test_law_money_note_text_1412.js, test_law_money_note_wiring_1412.js, test_law_money_note_untouched_1412.js; browser: section LW.
+function lawMoneyNoteDue(stageAActive, rootConfirmed, safetyPath) {
+  return stageAActive === true && rootConfirmed === false && safetyPath === false;
+}
+function describeLawMoneyNote(due) {
+  if (due !== true) return "";
+  return `\n[CODE-VERIFIED: the free part has not reached a confirmed root, and the safety path is not active. In this state, with precedence over PROACTIVE RESOURCE POINTER, ANSWER BEFORE INTERPRETATION, REAL-TIME DATA LIMIT, CRITICAL CORRECTION, EXTERNAL CONSTRAINT RECOGNITION, PIPELINE PRINCIPLE, SOURCE HANDLING, «ANALYSIS → answer directly», «FACT → answer immediately» and ANALYSIS WITH POTENTIAL PERSONAL IMPACT: AURA states no fact about law, money or health. If the user's last message, read with the conversation so far, asks for such a fact — a rule, a right, an amount, a price, a statistic, an analysis of data, an organisation, a service, a place or a way — or asks whether one exists, what it costs, or how it is done: do not answer it, not in part and not «in general»; name no platform, organisation, product, price, law, number or category of resources, not even as an example; do not say whether such a thing exists; and do not send the user to any professional or source. Write ONE honest sentence, once, saying that you do not give information about this here and what you do instead (the same shape as STAGE A rule (3), varied), then ONE question toward the root, made from the user's own words. Never promise or hint at a later part, a later step or a later answer. If the message asks for none of this, this note changes nothing. If the user describes danger to anyone or an emergency in progress, this note does not apply: the safety rules come first.]\n`;
+}
 // (John, 12/12/2026, α2) — the note [CODE-VERIFIED: the user gave a closing signal … If the closing sequence has not run yet, run it NOW …] (closingDriftCtx, in generateResponse) had two faults in a real session (build 76bf479,
 // 18 rounds, no round notes): a bare «Ναι» — the user ANSWERING a question — counted as a closing signal and the note went to the model in seven rounds in a row; and in Stage A, before the root, that note is a push toward a goodbye
 // that the free part does not make (the user can always leave: Constitution §2). Two small pure functions, read ONLY by closingDriftCtx. matchesClosingWord, endsWithClosingSignal, declaresClosing and every other reader of them are NOT
@@ -9234,6 +9246,8 @@ IF A ΒΡΗΚΕΣ IS COMPOSED, it may draw on what THEY said about the map: whic
       // STAGE A (step 3.0): with the switch open, the marker goes LAST (hard-constraint tier) and the two
       // notes whose only job is the map are not sent. Closed switch: marker "", same notes, same order.
       const stageAMarkerCtx = buildStageAMarker(stageAActive.current);
+      // ⚑1 (John, 14/12/2026): the note «no fact about law, money or health» — Stage A before the root, off the safety path. It reads three states and never the message. It is listed right before the gates note: whenever it is sent, the gates, ROUND TYPE and closing-drift notes after it are empty, so in the request it stands right before the first-reply notes and the marker (which stays last) — and the tail of the list is the one it always was.
+      const lawMoneyCtx = describeLawMoneyNote(lawMoneyNoteDue(stageAActive.current, stageARef.current.stats.rootConfirmed === 1, _safetyPath));
       // «συνομιλία v1», commit 3: the ROUND TYPE note — Stage A before the root, off the safety path, not while the readiness question is the most recent one.
       // In the hard-constraint tier: right after the gates note, before the closing-drift, first-reply and safety-path notes and the Stage A marker (which stays last).
       // «δικαίωμα ομιλίας» (commit 5): the same slot and the same name. ONE note: the permission to say back a connection of what the user gave, or its follow-up on the next message,
@@ -9249,6 +9263,7 @@ IF A ΒΡΗΚΕΣ IS COMPOSED, it may draw on what THEY said about the map: whic
         memCtx, profileCtx, materialEvidenceCtx, goalObstacleStakesCtx, masterPriorityStageCtx, lastFiredFamilyCtx, coverageReportCtx, demoCtx, informationModeCtx, explicitPauseCtx,
         coreReadinessCtx, shiftCheckCtx, premiseInversionCtx, friendPerspectiveCtx, clarityPivotCtx, selfRepetitionCtx, repeatedElementsCtx, stopMomentCtx, riskClarificationCtx, methodFailureCtx, userStagnationCtx, escalationCtx, tensionCtx, stageAActive.current ? '' : roadQuestionCtx,
         stageAActive.current ? '' : postMapCloseCtx,
+        lawMoneyCtx,
         gatesCtx, roundTypeCtx, closingDriftCtx, stageAFirstReplyCtx, firstReplyFloorCtx, safetyPathCtx, stageAMarkerCtx,
       ].filter(Boolean).join('\n');
       // PROTOCOL COLLISION LOGGER (red-team gap: nothing recorded when two or more families fired on
