@@ -3,9 +3,9 @@
 //  (1) lawMoneyNoteDue(stageAActive, rootConfirmed, safetyPath): true for exactly one case — Stage A, the root not confirmed, off the safety path. It is strict (fail closed): anything unknown is «no note».
 //  (2) NO TEXT TRIGGER: the function takes no message; its source holds no regular expression, no search of a string, no reading of the conversation; and the one line in generateResponse that uses it reads nothing but the three states.
 //  (3) the real line of generateResponse, run on every flow: the old flow, Stage A before the root, Stage A after the root, each on and off the safety path — the note comes only in Stage A before the root, off the safety path.
-//  (4) where it sits in the per-turn part: after the safety-path note, before the Stage A marker, which stays the last block; it is not one of the «families» that the collision logger counts (so lastFiredFamily, the coverage report and the escalation notes see no change).
+//  (4) where it sits in the per-turn part: at the start of the hard-constraint tier, right before the gates note — where, in the request, it stands right before the first-reply notes (the three notes between are empty whenever it is sent); the tail of the list and the Stage A marker, the last block, do not move; it is not one of the «families» that the collision logger counts (so lastFiredFamily, the coverage report and the escalation notes see no change).
 //  (5) it is sent from one place only: not in the crisis prompt, not in the closing prompt, not in the First-WHY prompt, not in the misfire-recovery prompt.
-// The browser side (a real session, the request the model gets): scripts/e2e_stage_a.cjs, section LM.
+// The browser side (a real session, the request the model gets): scripts/e2e_stage_a.cjs, section LW.
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -71,8 +71,13 @@ const de = ds < 0 ? -1 : CODE.indexOf('].filter(Boolean).join(\'\\n\');', ds);
 const DS = ds > 0 && de > ds ? CODE.slice(ds, de) : '';
 const items = DS.split(',').map(x => x.trim()).filter(Boolean);
 assert('(4.1) dynamicSuffix lists lawMoneyCtx exactly once', DS.length > 0 && count(DS, 'lawMoneyCtx') === 1);
-const ixSafety = items.findIndex(x => x.endsWith('safetyPathCtx')), ixLaw = items.findIndex(x => x.endsWith('lawMoneyCtx')), ixMarker = items.findIndex(x => x.endsWith('stageAMarkerCtx'));
-assert('(4.2) right after the safety-path note and right before the Stage A marker: …, safetyPathCtx, lawMoneyCtx, stageAMarkerCtx', ixSafety >= 0 && ixLaw === ixSafety + 1 && ixMarker === ixLaw + 1);
+const ixLaw = items.findIndex(x => x.endsWith('lawMoneyCtx')), ixGates = items.findIndex(x => x.endsWith('gatesCtx'));
+const TAIL = 'gatesCtx, roundTypeCtx, closingDriftCtx, stageAFirstReplyCtx, firstReplyFloorCtx, safetyPathCtx, stageAMarkerCtx';
+assert('(4.2) at the start of the hard-constraint tier, right before the gates note: …, lawMoneyCtx, gatesCtx, roundTypeCtx, closingDriftCtx, stageAFirstReplyCtx, firstReplyFloorCtx, safetyPathCtx, stageAMarkerCtx — the tail of the list from gatesCtx on is exactly as it was (the tests that pin that tail stay as they are)',
+  ixLaw >= 0 && ixGates === ixLaw + 1 && items.slice(ixGates).join(', ') === TAIL);
+// UPDATED (14/12/2026, before the implementation): the note was first placed right before the marker; it goes here instead, with the same effect in the request — see (4.2b) — and without moving the tail that eight tests pin.
+const ISHELD = CODE.includes("if (_saNotesHeld) { gatesHeldInStageA = due.length > 0; return ''; }") && CODE.includes('if (closingNoteHeldBeforeRoot(stageAActive.current, stageARef.current.stats.rootConfirmed === 1)) return \'\';') && /\nconst ROUND_NOTES_ON = false;/.test(CODE);
+assert('(4.2b) …and it stands, in the request, exactly where the experiment of 13/12 measured it (right before the first-reply notes): whenever the note is sent — Stage A, root not confirmed, off the safety path — the three notes between it and them are EMPTY: the gates note is held there (_saNotesHeld), the closing-drift note is held before the root (closingNoteHeldBeforeRoot), the ROUND TYPE note is off (ROUND_NOTES_ON = false)', ISHELD && ixLaw >= 0);
 assert('(4.3) the Stage A marker is still the LAST block of the per-turn part (the hard-constraint tier ends with it)', items.length > 3 && items[items.length - 1].endsWith('stageAMarkerCtx'));
 const fire = CODE.indexOf('const fired = Object.entries({', gs);
 const fireEnd = fire < 0 ? -1 : CODE.indexOf('}).filter(([, v]) => v)', fire);
